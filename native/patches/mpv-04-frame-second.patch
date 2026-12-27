@@ -1,0 +1,29 @@
+mpv 0.42.0, changed for the Audiophile Heaven Video Player (23 Dec 2026). Licence of this change: LGPL-2.1-or-later, like
+the file it changes.
+
+ahv_next_second(): which second of the film the next frame belongs to. A frame from before a seek can still be on its way when
+the seek is announced; whoever holds several frames has to know it by its time.
+
+--- a/video/out/vo_libmpv.c
++++ b/video/out/vo_libmpv.c
+@@ -485,6 +485,20 @@
+     return res;
+ }
+ 
++// The film's second that the next frame belongs to; MP_NOPTS_VALUE when there is
++// no next frame. (With mpv_render_context_get_info()'s flags one does not learn
++// whether a frame still comes from before a seek.)
++MPV_EXPORT double ahv_next_second(mpv_render_context *ctx);
++double ahv_next_second(mpv_render_context *ctx)
++{
++    double r = MP_NOPTS_VALUE;
++    mp_mutex_lock(&ctx->lock);
++    if (ctx->next_frame && ctx->next_frame->current)
++        r = ctx->next_frame->current->pts;
++    mp_mutex_unlock(&ctx->lock);
++    return r;
++}
++
+ static bool draw_frame(struct vo *vo, struct vo_frame *frame)
+ {
+     struct vo_priv *p = vo->priv;

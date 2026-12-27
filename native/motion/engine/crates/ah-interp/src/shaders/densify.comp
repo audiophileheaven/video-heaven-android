@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Ported to an OpenGL compute shader from Futatabi (part of Nageru),
+// futatabi/densify.vert + densify.frag, nageru 2.3.4. Copyright (C) 2015
+// Steinar H. Gunderson <steinar+nageru@gunderson.no>, GPL-3.0-or-later.
+// Changes for the Audiophile Heaven Video Player: a gather (each pixel sums
+// the patches that cover it) instead of rasterised quads with additive
+// blending, normalised in place, output in this level's pixels; the patch
+// mean difference is added back with the sign that cancels a brightness
+// change (Futatabi subtracts it).
+//
+// Densification, equation (3) of the DIS paper: each pixel's flow is the
+// average of the overlapping patches' flows, weighted by how well each one
+// explains this pixel.
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 16, local_size_y = 8) in;
+
+layout(binding = 0) uniform sampler2D gray0;           // linear, explicit mip level
+layout(binding = 1) uniform sampler2D gray1;
+layout(binding = 2) uniform sampler2DArray patch_flow; // texelFetch
+layout(FMT_FLOW, binding = 0) writeonly uniform image2DArray dense;
+
+uniform int level;
+uniform vec2 patch_size_norm;  // patch size in 0..1 units of this level
+uniform int row0;  // first row of this band (time slicing)
+
+int dir;
+float img(int layer, vec2 tc)
+{
+	return layer == 0 ? textureLod(gray0, tc, float(level)).x : textureLod(gray1, tc, float(level)).x;
+}
+
+void main()
+{
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy) + ivec2(0, row0);
+	dir = int(gl_GlobalInvocationID.z);
+	ivec2 size = imageSize(dense).xy;
+	if (p.x >= size.x || p.y >= size.y) return;
+	ivec2 n = textureSize(patch_flow, 0).xy;
+	vec2 nm1 = vec2(max(n - 1, ivec2(1)));
+
+	vec2 pos = (vec2(p) + 0.5) / vec2(size);
+	// Patches are grown by 25 % on each side (Futatabi: more candidates help).
+	vec2 half_ext = 0.75 * patch_size_norm;
+	ivec2 k0 = max(ivec2(ceil((pos - half_ext) * nm1)), ivec2(0));
+	ivec2 k1 = min(ivec2(floor((pos + half_ext) * nm1)), n - 1);
+
+	float i0 = img(dir, pos);
+	vec3 sum = vec3(0.0);
+	for (int ky = k0.y; ky <= k1.y; ++ky) {
+		for (int kx = k0.x; kx <= k1.x; ++kx) {
+			vec3 f = texelFetch(patch_flow, ivec3(kx, ky, dir), 0).xyz;
+			float diff = i0 - img(1 - dir, pos + f.xy) + f.z;
+			float w = 1.0 / max(abs(diff), 2.0 / 255.0);
+			sum += vec3(f.xy * w, w);
+		}
+	}
+	vec2 flow = sum.z > 0.0 ? sum.xy / sum.z : vec2(0.0);
+	imageStore(dense, ivec3(p, dir), vec4(flow * vec2(size), 0.0, 0.0));
+}

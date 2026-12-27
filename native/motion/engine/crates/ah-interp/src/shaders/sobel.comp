@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Ported to an OpenGL compute shader from Futatabi (part of Nageru),
+// futatabi/sobel.frag, nageru 2.3.4. Copyright (C) 2015 Steinar H. Gunderson
+// <steinar+nageru@gunderson.no>, GPL-3.0-or-later. Changes for the Audiophile
+// Heaven Video Player: compute instead of a fragment pass, both frames in one
+// dispatch (z = frame), luma read from a mip level of a per-frame pyramid.
+//
+// Gradients of the luma and the luma itself, packed in one 32-bit value so
+// the motion search gets the pixel "for free" (8 bits value, 2 x 12 bits
+// gradient).
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 16, local_size_y = 8) in;
+
+layout(binding = 0) uniform sampler2D gray0;
+layout(binding = 1) uniform sampler2D gray1;
+layout(r32ui, binding = 0) writeonly uniform uimage2DArray grad;
+uniform int level;
+
+uint pack_gradients(float x, float y, float v)
+{
+	x = clamp(x, -0.5f, 0.5f);
+	y = clamp(y, -0.5f, 0.5f);
+	uint vi = uint(round(clamp(v, 0.0, 1.0) * 255.0f));
+	uint xi = uint(round((x + 0.5f) * 4095.0f));
+	uint yi = uint(round((y + 0.5f) * 4095.0f));
+	return vi | (xi << 8) | (yi << 20);
+}
+
+ivec2 size;
+int dir;
+
+float px(ivec2 q)
+{
+	q = clamp(q, ivec2(0), size - 1);
+	return dir == 0 ? texelFetch(gray0, q, level).x : texelFetch(gray1, q, level).x;
+}
+
+void main()
+{
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	dir = int(gl_GlobalInvocationID.z);
+	size = imageSize(grad).xy;
+	if (p.x >= size.x || p.y >= size.y) return;
+
+	// Horizontal and vertical Sobel at once (eight samples instead of twelve).
+	// "top" is +1 in texture y; everything stays in texture space.
+	float top_left     = px(p + ivec2(-1,  1));
+	float left         = px(p + ivec2(-1,  0));
+	float bottom_left  = px(p + ivec2(-1, -1));
+	float top          = px(p + ivec2( 0,  1));
+	float bottom       = px(p + ivec2( 0, -1));
+	float top_right    = px(p + ivec2( 1,  1));
+	float right        = px(p + ivec2( 1,  0));
+	float bottom_right = px(p + ivec2( 1, -1));
+
+	vec2 gradients;
+	gradients.x = (top_right + 2.0f * right + bottom_right) - (top_left + 2.0f * left + bottom_left);
+	gradients.y = (top_left + 2.0 * top + top_right) - (bottom_left + 2.0f * bottom + bottom_right);
+	// Normalize to intensity levels per pixel.
+	gradients *= 0.125;
+
+	imageStore(grad, ivec3(p, dir), uvec4(pack_gradients(gradients.x, gradients.y, px(p))));
+}

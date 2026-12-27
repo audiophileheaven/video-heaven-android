@@ -1,0 +1,37 @@
+# Per-device USB DAC quirks for our own USB Audio Class driver
+# (quirks are data, not code).
+#
+# One device per line:  vid:pid  Name-As-The-Maker-Writes-It (dashes for spaces)  key=value ...
+# Keys:
+#   settle-ms=N         wait N ms after setting the clock before reading it back (default 20)
+#   alt-settle-ms=N     wait N ms after each alt-setting change (default 50)
+#   prefer-subslot=3|4  for 24-bit audio, prefer packed 3-byte or padded 4-byte slots
+#   feedback=auto|16.16|10.14   how to read the feedback endpoint (default auto)
+#   no-clock-readback   the DAC does not answer GET_CUR on its clock; trust SET_CUR
+#   duplicate-config    the firmware lists its configuration twice (known, harmless)
+#   ignore-volume       the DAC lists a feature-unit volume that does not change its
+#                       output (an analogue control sets the level): never offered; our
+#                       software volume is used instead, as for DACs without one
+#   note=...            free text (no spaces; use -), shown in the console
+#
+# Grown from DACs we have read ourselves and from reports. Every entry says
+# where it comes from. (This file is inside the app: no names of people or their
+# things in its comments.)
+
+# DETHONRAY Honey H2: probe report 2026-12-02. UAC2,
+# async with a 4-byte feedback endpoint (16.16 at high speed), alt 1-4 with
+# 200/300/400/400-byte packets. Android lists no 44.1 kHz for it; our driver
+# asks its clock. Settle time is a cautious guess until the first driver run.
+# Its feature unit 10 (master volume, -120 to 0 dB in 1 dB steps) accepts
+# SET_CUR and reads the value back, but the level heard does not change: the
+# H2's analogue wheel sets it (heard on the DAC itself, 2026-12-04, over a
+# sweep of -52 to -6 dB).
+262a:0001  DETHONRAY-Honey-H2  feedback=16.16 settle-ms=50 ignore-volume note=android-lists-no-44.1-khz;-the-clock-range-decides
+
+# Luxsin X9: descriptors read from the DAC itself 2026-12-02. XMOS UAC2;
+# the firmware repeats its only configuration.
+20b1:30fd  Luxsin-X9  duplicate-config
+
+# QEMU's emulated USB audio device (the driver's test DAC in the emulator):
+# UAC1, full speed, 48 kHz 16-bit stereo, synchronous, fixed rate.
+46f4:0002  QEMU-USB-Audio  note=test-device

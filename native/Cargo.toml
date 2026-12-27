@@ -1,0 +1,12 @@
+# The app's own Rust (usb/). The workspace begins here, above both our code and the engine's folder beside it: Cargo then names every part by its place under
+# this file, not by its place on somebody's disk, and the finished library is the same, byte for byte, in every folder.
+[workspace]
+resolver = "3"
+members = ["usb"]
+exclude = ["engine", "motion", "comb"]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"

@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Audiophile Heaven Video Player: set a uint image to all ones (empty splat).
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 16, local_size_y = 8) in;
+layout(r32ui, binding = 0) writeonly uniform uimage2D img;
+void main()
+{
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 size = imageSize(img);
+	if (p.x < size.x && p.y < size.y) imageStore(img, p, uvec4(0xffffffffu));
+}

@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Ported to an OpenGL compute shader from Futatabi (part of Nageru),
+// futatabi/diffusivity.frag, nageru 2.3.4. Copyright (C) 2015 Steinar H. Gunderson
+// <steinar+nageru@gunderson.no>, GPL-3.0-or-later. Changes for the
+// Audiophile Heaven Video Player: compute; the differential flow is always added (it is cleared to zero before the first outer iteration).
+//
+// Variational refinement, step 3: the smoothness weight g per pixel from
+// the flow's central differences.
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 16, local_size_y = 8) in;
+
+READS(FMT_FLOW, 0, 0, base_flow);
+READS(FMT_VR2, 1, 1, diff_flow);
+layout(r32f, binding = 2) writeonly uniform image2DArray diffusivity;
+uniform float alpha;  // relative weight of the smoothness term
+const float eps_sq = 0.001 * 0.001;
+
+ivec2 size;
+int dir;
+vec2 flow(ivec2 q)
+{
+	ivec3 c = ivec3(clamp(q, ivec2(0), size - 1), dir);
+	return LOAD(base_flow, c).xy + LOAD(diff_flow, c).xy;
+}
+
+void main()
+{
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	dir = int(gl_GlobalInvocationID.z);
+	size = SIZE(base_flow).xy;
+	if (p.x >= size.x || p.y >= size.y) return;
+	vec2 uv_x = flow(p + ivec2(1, 0)) - flow(p - ivec2(1, 0));
+	vec2 uv_y = flow(p + ivec2(0, 1)) - flow(p - ivec2(0, 1));
+	float g = alpha * inversesqrt(uv_x.x * uv_x.x + uv_y.x * uv_y.x + uv_x.y * uv_x.y + uv_y.y * uv_y.y + eps_sq);
+	imageStore(diffusivity, ivec3(p, dir), vec4(g));
+}

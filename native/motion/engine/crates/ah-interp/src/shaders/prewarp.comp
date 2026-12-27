@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Ported to an OpenGL compute shader from Futatabi (part of Nageru),
+// futatabi/prewarp.frag, nageru 2.3.4. Copyright (C) 2015 Steinar H. Gunderson
+// <steinar+nageru@gunderson.no>, GPL-3.0-or-later. Changes for the
+// Audiophile Heaven Video Player: compute, both directions in one dispatch, the flow is already normalised and in pixels, and the differential flow is cleared here.
+//
+// Variational refinement, step 1: warp the other frame by the current flow,
+// then the mean intensity I and the temporal difference I_t.
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 16, local_size_y = 8) in;
+
+layout(binding = 0) uniform sampler2D gray0;   // linear, explicit mip level
+layout(binding = 1) uniform sampler2D gray1;
+READS(FMT_FLOW, 0, 2, base_flow);  // pixels
+layout(r32f, binding = 1) writeonly uniform image2DArray I_img;
+layout(r32f, binding = 2) writeonly uniform image2DArray I_t_img;
+layout(FMT_VR2, binding = 3) writeonly uniform image2DArray diff_flow;
+uniform int level;
+
+float img(int layer, vec2 tc)
+{
+	return layer == 0 ? textureLod(gray0, tc, float(level)).x : textureLod(gray1, tc, float(level)).x;
+}
+
+void main()
+{
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	int dir = int(gl_GlobalInvocationID.z);
+	ivec2 size = SIZE(base_flow).xy;
+	if (p.x >= size.x || p.y >= size.y) return;
+	vec2 tc = (vec2(p) + 0.5) / vec2(size);
+	vec2 flow = LOAD(base_flow, ivec3(p, dir)).xy / vec2(size);
+	float I_0 = img(dir, tc);
+	float I_w = img(1 - dir, tc + flow);  // a reverse warp: texture() gathers
+	imageStore(I_img, ivec3(p, dir), vec4(0.5f * (I_0 + I_w)));
+	imageStore(I_t_img, ivec3(p, dir), vec4(I_w - I_0));
+	imageStore(diff_flow, ivec3(p, dir), vec4(0.0));
+}

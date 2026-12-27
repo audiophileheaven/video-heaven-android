@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Audiophile Heaven Video Player: scene-cut and repeated-frame statistics
+// on the small grey copies (1/8 of the source, a level of the luma
+// pyramid), the prototype's measures: mean absolute difference in 8-bit
+// levels and two 32-bin luma histograms. Integer sums, so exact.
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(binding = 0) uniform sampler2D gray0;
+layout(binding = 1) uniform sampler2D gray1;
+#include "state.glsl"
+uniform int level;
+
+shared uint s_hist[64];
+shared uint s_mad, s_n;
+
+void main()
+{
+	uint li = gl_LocalInvocationIndex;
+	if (li < 64u) s_hist[li] = 0u;
+	if (li == 0u) { s_mad = 0u; s_n = 0u; }
+	barrier();
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 size = textureSize(gray0, level);
+	if (p.x < size.x && p.y < size.y) {
+		uint a = uint(round(clamp(texelFetch(gray0, p, level).x, 0.0, 1.0) * 255.0));
+		uint b = uint(round(clamp(texelFetch(gray1, p, level).x, 0.0, 1.0) * 255.0));
+		uint d = a > b ? a - b : b - a;
+		atomicAdd(s_mad, d);
+		atomicAdd(s_n, 1u);
+		atomicAdd(s_hist[a >> 3], 1u);
+		atomicAdd(s_hist[32u + (b >> 3)], 1u);
+	}
+	barrier();
+	if (li < 64u && s_hist[li] > 0u) atomicAdd(st.hist[li], s_hist[li]);
+	if (li == 0u) {
+		atomicAdd(st.mad_sum, s_mad);
+		atomicAdd(st.npix, s_n);
+	}
+}

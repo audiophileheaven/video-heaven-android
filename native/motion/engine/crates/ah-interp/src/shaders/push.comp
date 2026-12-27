@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Audiophile Heaven Video Player: push-pull hole filling, the push half:
+// a texel with weight below 1 takes the rest from the (already filled)
+// coarser level, interpolated bilinearly.
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 16, local_size_y = 8) in;
+
+layout(binding = 0) uniform sampler2D fill;  // linear, explicit level (the coarser one)
+#ifdef GL_ES
+layout(FMT_FILL, binding = 0) writeonly uniform image2D dst;  // this level; read as a texture
+#define FINE(p) texelFetch(fill, p, coarse_level - 1)
+#else
+layout(FMT_FILL, binding = 0) uniform image2D dst;  // this level, read-write
+#define FINE(p) imageLoad(dst, p)
+#endif
+uniform int coarse_level;
+
+void main()
+{
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 size = imageSize(dst);
+	if (p.x >= size.x || p.y >= size.y) return;
+	vec4 fine = FINE(p);
+	if (fine.z >= 1.0) return;
+	vec4 coarse = textureLod(fill, (vec2(p) + 0.5) / vec2(size), float(coarse_level));
+	imageStore(dst, p, vec4(fine.xy * fine.z + coarse.xy * (1.0 - fine.z), 1.0, 0.0));
+}

@@ -1,0 +1,15 @@
+[package]
+name = "ah-interp"
+description = "Our own GPU motion interpolation (DIS flow, splat, push-pull fill, occlusion-aware compose) in OpenGL 4.5 or OpenGL ES 3.1 compute"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+# the C interface, include/ah_interp.h: a player that is not Rust (the phone's).
+#   cargo rustc -p ah-interp --lib --release --no-default-features --features capi --crate-type cdylib --target aarch64-linux-android
+capi = []
+
+[dependencies]
+glow = "0.16"

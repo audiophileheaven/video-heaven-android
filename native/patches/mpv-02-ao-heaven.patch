@@ -1,0 +1,206 @@
+diff -urN a/audio/out/ao.c b/audio/out/ao.c
+--- a/audio/out/ao.c
++++ b/audio/out/ao.c
+@@ -37,6 +37,7 @@
+ 
+ extern const struct ao_driver audio_out_oss;
+ extern const struct ao_driver audio_out_audiotrack;
++extern const struct ao_driver audio_out_heaven;
+ extern const struct ao_driver audio_out_audiounit;
+ extern const struct ao_driver audio_out_coreaudio;
+ extern const struct ao_driver audio_out_coreaudio_exclusive;
+@@ -105,6 +106,9 @@
+     &audio_out_sndio,
+ #endif
+     &audio_out_null,
++#if HAVE_AUDIOTRACK
++    &audio_out_heaven,
++#endif
+ #if HAVE_COREAUDIO
+     &audio_out_coreaudio_exclusive,
+ #endif
+diff -urN a/audio/out/ao_heaven.c b/audio/out/ao_heaven.c
+--- a/audio/out/ao_heaven.c
++++ b/audio/out/ao_heaven.c
+@@ -0,0 +1,169 @@
++/*
++ * Sound handed to the application's own driver (Audiophile Heaven Video Player: its USB audio driver).
++ *
++ * The application gives a table of functions; this output calls them and knows nothing of what stands behind them.
++ * Without a table, or when the driver does not take the sound, opening fails and mpv tries the next output of --ao.
++ *
++ * This file is part of mpv.
++ *
++ * mpv is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * mpv is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with mpv.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#include "ao.h"
++#include "internal.h"
++#include "audio/chmap_sel.h"
++#include "audio/format.h"
++#include "common/msg.h"
++#include "mpv/client.h"
++#include "osdep/threads.h"
++
++struct ahv_sound {
++    void *me;
++    // rate and channels may come back changed; kind: 16 or 32 (whole numbers of that size), 0 (float). < 0: not here
++    int (*open)(void *me, int *rate, int *channels, int kind);
++    // interleaved frames; how many were taken, < 0: the device is gone
++    int (*write)(void *me, const void *data, int frames);
++    void (*state)(void *me, int *room, int *queued, double *delay, int *playing);
++    void (*start)(void *me);
++    void (*pause)(void *me, int on);
++    void (*reset)(void *me);
++    void (*close)(void *me);
++};
++
++static mp_static_mutex table_lock = MP_STATIC_MUTEX_INITIALIZER;
++static struct ahv_sound table; // .me set: there is one
++
++// The application says who takes the sound; NULL: nobody any more. An output that is open keeps the table it has.
++MPV_EXPORT void ahv_sound_table(const struct ahv_sound *t);
++void ahv_sound_table(const struct ahv_sound *t)
++{
++    mp_mutex_lock(&table_lock);
++    table = t ? *t : (struct ahv_sound){0};
++    mp_mutex_unlock(&table_lock);
++}
++
++struct priv {
++    struct ahv_sound to;
++    bool lost;
++};
++
++static void uninit(struct ao *ao)
++{
++    struct priv *p = ao->priv;
++    if (p->to.me)
++        p->to.close(p->to.me);
++}
++
++static int init(struct ao *ao)
++{
++    struct priv *p = ao->priv;
++    mp_mutex_lock(&table_lock);
++    struct ahv_sound to = table;
++    mp_mutex_unlock(&table_lock);
++    if (!to.me) {
++        MP_VERBOSE(ao, "nobody takes the sound\n");
++        return -1;
++    }
++    if (!af_fmt_is_pcm(ao->format))
++        return -1;
++
++    int bytes = af_fmt_to_bytes(ao->format), kind;
++    if (af_fmt_is_float(ao->format)) {
++        ao->format = AF_FORMAT_FLOAT;
++        kind = 0;
++    } else if (bytes <= 2) {
++        ao->format = AF_FORMAT_S16;
++        kind = 16;
++    } else {
++        ao->format = AF_FORMAT_S32;
++        kind = 32;
++    }
++
++    struct mp_chmap_sel sel = {0};
++    mp_chmap_sel_add_waveext(&sel);
++    if (!ao_chmap_sel_adjust(ao, &sel, &ao->channels))
++        return -1;
++
++    int rate = ao->samplerate, channels = ao->channels.num;
++    if (to.open(to.me, &rate, &channels, kind) < 0) {
++        MP_WARN(ao, "the driver does not take this sound\n");
++        return -1;
++    }
++    p->to = to; // (from here on uninit closes it)
++    ao->samplerate = rate;
++    if (channels != ao->channels.num)
++        mp_chmap_from_channels(&ao->channels, channels);
++
++    int room = 0, queued = 0, playing = 0;
++    double delay = 0;
++    to.state(to.me, &room, &queued, &delay, &playing);
++    ao->device_buffer = room + queued;
++    if (ao->device_buffer <= 0) {
++        to.close(to.me);
++        p->to.me = NULL;
++        return -1;
++    }
++    return 0;
++}
++
++static void reset(struct ao *ao)
++{
++    struct priv *p = ao->priv;
++    p->to.reset(p->to.me);
++}
++
++static void start(struct ao *ao)
++{
++    struct priv *p = ao->priv;
++    p->to.start(p->to.me);
++}
++
++static bool set_pause(struct ao *ao, bool paused)
++{
++    struct priv *p = ao->priv;
++    p->to.pause(p->to.me, paused);
++    return true;
++}
++
++static bool audio_write(struct ao *ao, void **data, int samples)
++{
++    struct priv *p = ao->priv;
++    int n = p->to.write(p->to.me, data[0], samples);
++    if (n < 0 && !p->lost) {
++        p->lost = true;
++        MP_ERR(ao, "the device is gone\n");
++    }
++    return n >= 0;
++}
++
++static void get_state(struct ao *ao, struct mp_pcm_state *state)
++{
++    struct priv *p = ao->priv;
++    int playing = 0;
++    p->to.state(p->to.me, &state->free_samples, &state->queued_samples, &state->delay, &playing);
++    state->playing = playing;
++}
++
++const struct ao_driver audio_out_heaven = {
++    .description = "The application's own driver",
++    .name      = "heaven",
++    .init      = init,
++    .uninit    = uninit,
++    .reset     = reset,
++    .start     = start,
++    .set_pause = set_pause,
++    .write     = audio_write,
++    .get_state = get_state,
++    .priv_size = sizeof(struct priv),
++};
+diff -urN a/meson.build b/meson.build
+--- a/meson.build
++++ b/meson.build
+@@ -907,7 +907,7 @@
+ features += {'audiotrack':
+     get_option('audiotrack').require(features['android']).allowed()}
+ if features['audiotrack']
+-    sources += files('audio/out/ao_audiotrack.c')
++    sources += files('audio/out/ao_audiotrack.c', 'audio/out/ao_heaven.c')
+ endif
+ 
+ aaudio_opt = get_option('aaudio').require(features['android'])

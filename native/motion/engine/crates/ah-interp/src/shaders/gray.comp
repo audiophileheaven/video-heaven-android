@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Audiophile Heaven Video Player: luma at the flow base resolution. A box
+// filter over the frame (as mpv rendered it), done with bilinear taps.
+// Rec.601 weights, as the prototype's cut detector (cv2 BGR2GRAY) used.
+#version 450 core
+#include "dialect.glsl"
+#ifndef DRAWN
+layout(local_size_x = 16, local_size_y = 8) in;
+layout(r16f, binding = 0) writeonly uniform image2D dst;
+#else
+// (ES has no r16f images: a draw into the texture; a phone draws well)
+uniform ivec2 out_size;
+layout(location = 0) out vec4 dst;
+#endif
+
+layout(binding = 0) uniform sampler2D src;
+uniform ivec2 taps;
+
+void main()
+{
+#ifndef DRAWN
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 size = imageSize(dst);
+	if (p.x >= size.x || p.y >= size.y) return;
+#else
+	ivec2 p = ivec2(gl_FragCoord.xy);
+	ivec2 size = out_size;
+#endif
+	vec2 cell = 1.0 / vec2(size);
+	vec2 stp = cell / vec2(taps);
+	float s = 0.0;
+	for (int y = 0; y < taps.y; ++y) {
+		for (int x = 0; x < taps.x; ++x) {
+			vec3 c = clamp(textureLod(src, vec2(p) * cell + (vec2(x, y) + 0.5) * stp, 0.0).rgb, 0.0, 1.0);
+			s += dot(c, vec3(0.299, 0.587, 0.114));
+		}
+	}
+#ifndef DRAWN
+	imageStore(dst, p, vec4(s / float(taps.x * taps.y)));
+#else
+	dst = vec4(s / float(taps.x * taps.y));
+#endif
+}

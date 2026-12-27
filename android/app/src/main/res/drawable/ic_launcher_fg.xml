@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The family's icon (the music app's B: black, a bronze ring, a white mark) with the desktop player's play triangle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#00000000" android:strokeColor="#A38970" android:strokeWidth="2.24"
+        android:pathData="M54,24a30,30 0,1 1,0 60a30,30 0,1 1,0 -60z" />
+    <path android:fillColor="#F2F3F5" android:strokeColor="#F2F3F5" android:strokeWidth="3.4" android:strokeLineJoin="round"
+        android:pathData="M48.2,43.4L64.9,54L48.2,64.6z" />
+</vector>

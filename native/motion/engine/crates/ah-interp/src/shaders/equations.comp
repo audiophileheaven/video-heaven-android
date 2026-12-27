@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Ported to an OpenGL compute shader from Futatabi (part of Nageru),
+// futatabi/equations.vert + equations.frag, nageru 2.3.4. Copyright (C) 2015 Steinar H. Gunderson
+// <steinar+nageru@gunderson.no>, GPL-3.0-or-later. Changes for the
+// Audiophile Heaven Video Player: compute, one equation per pixel stored in full float (no red/black packing, no shared-exponent packing of b); the half-texel diffusivity samples are written out as the mean of two neighbours, zero at the border.
+//
+// Variational refinement, step 4: the 2x2 linear system per pixel (data
+// term, gradient term, smoothness), as in DeepFlow / DIS.
+#version 450 core
+#include "dialect.glsl"
+#ifdef GL_ES
+#define EQ_OUT 0  // (a phone may have four image units, or eight)
+#define B_OUT 1
+#else
+#define EQ_OUT 6
+#define B_OUT 7
+#endif
+layout(local_size_x = 16, local_size_y = 8) in;
+
+READS(FMT_VR2, 0, 0, I_x_y_img);
+READS(r32f, 1, 1, I_t_img);
+READS(FMT_VR2, 2, 2, diff_flow);
+READS(FMT_FLOW, 3, 3, base_flow);
+READS(r32f, 4, 4, beta_0_img);
+READS(r32f, 5, 5, diffusivity);
+layout(rgba32f, binding = EQ_OUT) writeonly uniform image2DArray eq_img;  // 1/A11, A12, 1/A22
+layout(FMT_VR2, binding = B_OUT) writeonly uniform image2DArray b_img;
+
+uniform float delta;  // relative weight of the intensity term
+uniform float gamma;  // relative weight of the gradient term
+
+ivec2 size;
+int dir;
+ivec3 at(ivec2 q) { return ivec3(clamp(q, ivec2(0), size - 1), dir); }
+vec2 Ixy(ivec2 q) { return LOAD(I_x_y_img, at(q)).xy; }
+float It(ivec2 q) { return LOAD(I_t_img, at(q)).x; }
+float g(ivec2 q) { return LOAD(diffusivity, at(q)).x; }
+
+void main()
+{
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	dir = int(gl_GlobalInvocationID.z);
+	size = imageSize(eq_img).xy;
+	if (p.x >= size.x || p.y >= size.y) return;
+
+	vec2 duv = LOAD(diff_flow, at(p)).xy;
+	float du = duv.x, dv = duv.y;
+	vec2 I_x_y = Ixy(p);
+	float I_x = I_x_y.x, I_y = I_x_y.y;
+	float I_t = It(p);
+
+	// E_I term (beta_0 not squared, as in DeepFlow and Futatabi).
+	float beta_0 = LOAD(beta_0_img, at(p)).x;
+	float r0 = I_x * du + I_y * dv + I_t;
+	float k1 = delta * beta_0 * inversesqrt(beta_0 * r0 * r0 + 1e-6);
+	float A11 = k1 * I_x * I_x;
+	float A12 = k1 * I_x * I_y;
+	float A22 = k1 * I_y * I_y;
+	float b1 = -k1 * I_t * I_x;
+	float b2 = -k1 * I_t * I_y;
+
+	// Second derivatives.
+	vec2 I_xx_yx = (Ixy(p + ivec2(1, 0)) - Ixy(p - ivec2(1, 0))) * (2.0/3.0) + (Ixy(p - ivec2(2, 0)) - Ixy(p + ivec2(2, 0))) * (1.0/12.0);
+	float I_xx = I_xx_yx.x;
+	float I_xy = I_xx_yx.y;
+	float I_yy = (Ixy(p + ivec2(0, 1)).y - Ixy(p - ivec2(0, 1)).y) * (2.0/3.0) + (Ixy(p - ivec2(0, 2)).y - Ixy(p + ivec2(0, 2)).y) * (1.0/12.0);
+	float I_xt = (It(p + ivec2(1, 0)) - It(p - ivec2(1, 0))) * (2.0/3.0) + (It(p - ivec2(2, 0)) - It(p + ivec2(2, 0))) * (1.0/12.0);
+	float I_yt = (It(p + ivec2(0, 1)) - It(p - ivec2(0, 1))) * (2.0/3.0) + (It(p - ivec2(0, 2)) - It(p + ivec2(0, 2))) * (1.0/12.0);
+
+	// E_G term.
+	float beta_x = 1.0 / (I_xx * I_xx + I_xy * I_xy + 1e-7);
+	float beta_y = 1.0 / (I_xy * I_xy + I_yy * I_yy + 1e-7);
+	float rx = I_xx * du + I_xy * dv + I_xt;
+	float ry = I_xy * du + I_yy * dv + I_yt;
+	float k2 = gamma * inversesqrt(beta_x * rx * rx + beta_y * ry * ry + 1e-6);
+	float k_x = k2 * beta_x;
+	float k_y = k2 * beta_y;
+	A11 += k_x * I_xx * I_xx + k_y * I_xy * I_xy;
+	A12 += k_x * I_xx * I_xy + k_y * I_xy * I_yy;
+	A22 += k_x * I_xy * I_xy + k_y * I_yy * I_yy;
+	b1 -= k_x * I_xx * I_xt + k_y * I_xy * I_yt;
+	b2 -= k_x * I_xy * I_xt + k_y * I_yy * I_yt;
+
+	// E_S term, the diagonal part; diffusivity between two texels is their
+	// mean, and zero across the image border.
+	float gc = g(p);
+	float smooth_l = p.x > 0 ? 0.5 * (g(p - ivec2(1, 0)) + gc) : 0.0;
+	float smooth_r = p.x < size.x - 1 ? 0.5 * (g(p + ivec2(1, 0)) + gc) : 0.0;
+	float smooth_d = p.y > 0 ? 0.5 * (g(p - ivec2(0, 1)) + gc) : 0.0;
+	float smooth_u = p.y < size.y - 1 ? 0.5 * (g(p + ivec2(0, 1)) + gc) : 0.0;
+	float ssum = smooth_l + smooth_r + smooth_d + smooth_u;
+	A11 += ssum;
+	A22 += ssum;
+
+	// Laplacian of the base flow.
+	vec2 bf = LOAD(base_flow, at(p)).xy;
+	vec2 laplacian =
+		smooth_l * LOAD(base_flow, at(p - ivec2(1, 0))).xy +
+		smooth_r * LOAD(base_flow, at(p + ivec2(1, 0))).xy +
+		smooth_d * LOAD(base_flow, at(p - ivec2(0, 1))).xy +
+		smooth_u * LOAD(base_flow, at(p + ivec2(0, 1))).xy -
+		ssum * bf;
+	b1 += laplacian.x;
+	b2 += laplacian.y;
+
+	imageStore(eq_img, ivec3(p, dir), vec4(1.0 / A11, A12, 1.0 / A22, 0.0));
+	imageStore(b_img, ivec3(p, dir), vec4(b1, b2, 0.0, 0.0));
+}

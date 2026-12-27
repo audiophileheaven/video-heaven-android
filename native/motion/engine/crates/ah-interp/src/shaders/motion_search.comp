@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Ported to an OpenGL compute shader from Futatabi (part of Nageru),
+// futatabi/motion_search.vert + motion_search.frag, nageru 2.3.4.
+// Copyright (C) 2015 Steinar H. Gunderson <steinar+nageru@gunderson.no>,
+// GPL-3.0-or-later. Changes for the Audiophile Heaven Video Player: compute
+// (one invocation per patch, z = direction), the initial guess is read at
+// the patch centre, the search frame comes from a per-frame luma pyramid.
+//
+// DIS inverse search (Kroeger et al. 2016): overlapping patches, each moved
+// by Gauss-Newton steps on the template's own gradient (precomputed
+// pseudo-Hessian), with patch mean normalisation.
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = 0) uniform usampler2DArray grad_tex;  // nearest; also holds the reference luma
+layout(binding = 1) uniform sampler2D gray0;           // linear, explicit mip level
+layout(binding = 2) uniform sampler2D gray1;
+layout(binding = 3) uniform sampler2DArray prev_flow;  // linear; pixels at the previous (coarser) level
+layout(FMT_PATCH, binding = 0) writeonly uniform image2DArray out_flow;
+
+uniform int level;
+uniform vec2 image_size, inv_image_size, prev_size;
+uniform int has_prev;
+uniform uint patch_size;
+uniform uint num_iterations;
+uniform int row0;  // first patch row of this band (time slicing)
+
+vec3 unpack_gradients(uint v)
+{
+	uint vi = v & 0xffu;
+	uint xi = (v >> 8) & 0xfffu;
+	uint yi = v >> 20;
+	return vec3(float(xi) * (1.0f / 4095.0f) - 0.5f, float(yi) * (1.0f / 4095.0f) - 0.5f, float(vi) * (1.0f / 255.0f));
+}
+
+int ref_layer, search_layer;
+
+// The third component is the pixel value.
+vec3 get_gradients(vec2 tc)
+{
+	vec3 grad = unpack_gradients(texture(grad_tex, vec3(tc, float(ref_layer))).x);
+	// Zero gradients outside the image (but keep the edge texel's value).
+	if (any(lessThan(tc, vec2(0.0f))) || any(greaterThan(tc, vec2(1.0f)))) {
+		grad.xy = vec2(0.0f);
+	}
+	return grad;
+}
+
+float search_px(vec2 tc)
+{
+	return search_layer == 0 ? textureLod(gray0, tc, float(level)).x : textureLod(gray1, tc, float(level)).x;
+}
+
+void main()
+{
+	ivec2 pi = ivec2(gl_GlobalInvocationID.xy) + ivec2(0, row0);
+	ivec2 n = imageSize(out_flow).xy;
+	if (pi.x >= n.x || pi.y >= n.y) return;
+	ref_layer = int(gl_GlobalInvocationID.z);
+	search_layer = 1 - ref_layer;
+
+	// Outermost patches have their centres exactly on the image corners.
+	vec2 patch_center = vec2(pi) / vec2(max(n - 1, ivec2(1)));
+
+	// Lock the patch centre to a texel, then find the patch's first texel.
+	vec2 base = (round(patch_center * image_size) - (0.5f * float(patch_size) - 0.5f)) * inv_image_size;
+
+	// Pseudo-Hessian of the template patch, H = sum(S^T S), once.
+	mat2 H = mat2(0.0f);
+	vec2 grad_sum = vec2(0.0f);
+	float template_sum = 0.0f;
+	for (uint y = 0u; y < patch_size; ++y) {
+		for (uint x = 0u; x < patch_size; ++x) {
+			vec2 tc = base + vec2(x, y) * inv_image_size;
+			vec3 grad = get_gradients(tc);
+			H[0][0] += grad.x * grad.x;
+			H[1][1] += grad.y * grad.y;
+			H[0][1] += grad.x * grad.y;
+			template_sum += grad.z;
+			grad_sum += grad.xy;
+		}
+	}
+	H[1][0] = H[0][1];
+	// Never singular (flat patches): the reference code does the same.
+	if (determinant(H) < 1e-6) {
+		H[0][0] += 1e-6;
+		H[1][1] += 1e-6;
+	}
+	mat2 H_inv = inverse(H);
+
+	// Initial guess from the previous level, converted to this level's pixels.
+	vec2 initial_u = vec2(0.0);
+	if (has_prev != 0) {
+		initial_u = texture(prev_flow, vec3(patch_center, float(ref_layer))).xy * (image_size / prev_size);
+	}
+	vec2 u = initial_u;
+	float mean_diff = 0.0, first_mean_diff = 0.0;
+
+	for (uint i = 0u; i < num_iterations; ++i) {
+		vec2 du = vec2(0.0, 0.0);
+		float warped_sum = 0.0f;
+		vec2 u_norm = u * inv_image_size;
+		for (uint y = 0u; y < patch_size; ++y) {
+			for (uint x = 0u; x < patch_size; ++x) {
+				vec2 tc = base + vec2(x, y) * inv_image_size;
+				vec3 grad = get_gradients(tc);
+				float warped = search_px(tc + u_norm);
+				du += grad.xy * (warped - grad.z);
+				warped_sum += warped;
+			}
+		}
+		// Patch normalisation: subtract the mean difference.
+		mean_diff = (warped_sum - template_sum) * (1.0 / float(patch_size * patch_size));
+		du -= grad_sum * mean_diff;
+		if (i == 0u) {
+			first_mean_diff = mean_diff;
+		}
+		u -= H_inv * du;
+	}
+
+	// Reject if we moved more than half a patch, or left the image.
+	vec2 pc = (base * image_size - 0.5f) + float(patch_size) * 0.5f + u;
+	if (length(u - initial_u) > (float(patch_size) * 0.5f) ||
+	    pc.x < -(float(patch_size) * 0.5f) ||
+	    image_size.x - pc.x < -(float(patch_size) * 0.5f) ||
+	    pc.y < -(float(patch_size) * 0.5f) ||
+	    image_size.y - pc.y < -(float(patch_size) * 0.5f)) {
+		u = initial_u;
+		mean_diff = first_mean_diff;
+	}
+
+	imageStore(out_flow, ivec3(pi, ref_layer), vec4(u * inv_image_size, mean_diff, 0.0));
+}

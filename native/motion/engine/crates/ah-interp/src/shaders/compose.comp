@@ -1,0 +1,308 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Audiophile Heaven Video Player: the in-between frame at output resolution.
+// Sample both frames along the flow at time t; weight each side by time and
+// by its visibility (forward-backward check, once per pair); where both
+// sides are visible but disagree, or neither is visible, take the median of
+// the two samples and the plain blend (TV-style safety, Ojo and de Haan
+// 1997); a scene cut holds the old frame; the pair's guard value mixes in
+// the plain blend. The occlusion reasoning follows Futatabi's blend pass
+// (futatabi/blend.frag, nageru 2.3.4, Copyright (C) 2015 Steinar H.
+// Gunderson, GPL-3.0-or-later) and Herbst, Seitz and Baker 2009.
+#version 450 core
+#include "dialect.glsl"
+#ifndef DRAWN
+layout(local_size_x = 16, local_size_y = 8) in;
+#endif
+
+layout(binding = 0) uniform sampler2D src0;   // linear, clamp
+layout(binding = 1) uniform sampler2D src1;
+layout(binding = 2) uniform sampler2D fill;   // linear; level 0 = flow at t (forward, flow-level pixels)
+layout(binding = 3) uniform sampler2DArray vis;
+layout(binding = 4) uniform sampler2D still;  // linear; the pair's still mask (still.comp)
+layout(binding = 5) uniform sampler2D tile_guard;  // linear; fix 2: the guard per tile (tiles.comp)
+layout(binding = 6) uniform sampler2D gray0;  // linear, level 0: the flow base luma (fix 3's window)
+layout(binding = 7) uniform sampler2D gray1;
+layout(binding = 8) uniform sampler2DArray flows;  // linear; the pair's own flows (0: frame 0 -> 1, 1: frame 1 -> 0), flow-level px
+#ifdef DRAWN
+// a phone draws the picture straight into its target (the screen's surface, or
+// a texture): one pass over the whole picture less than storing it and copying
+uniform ivec4 out_rect;  // x, y, width, height in the target
+layout(location = 0) out vec4 dst;
+#elif defined(PLAYER)
+// the player: 8-bit output (the compositor's video texture); mpv rendered
+// into the 10-bit ring (RGB10_A2), so this is the last dither on the way
+// to the screen
+layout(rgba8, binding = 0) writeonly uniform image2D dst;
+#else
+layout(rgba16f, binding = 0) writeonly uniform image2D dst;
+#endif
+#include "state.glsl"
+layout(std430, binding = 2) readonly buffer Camera { float cam[16]; };  // fix 4 (camera.comp)
+uniform int anime_on;       // fix 4: only what follows the camera moves; the rest keeps its drawing
+uniform vec2 anime_follow;  // flow-level px of deviation from the camera: follows below x, holds above y
+uniform float anime_share;  // the camera model counts from this share of trusted flow (eased over +-0.1)
+uniform int anime_move;     // anime mode, Balanced: the characters' motion too, where the flow explains its tile
+uniform float t;
+uniform vec2 flow_size;
+uniform int mode;           // 0 ours, 1 plain blend, 2 ours without the cut hold
+uniform vec2 mismatch;      // luma difference ramp for "both visible but disagree"
+uniform float smooth_mix;   // player: 0 the engine .. 1 Smooth motion (the guard's crossfade)
+uniform float t_os;         // player: Smooth motion's weight of the newer frame this refresh
+uniform int unsure_hold;    // player: what the engine cannot follow shows the nearest real frame
+uniform int edges_on;       // fix 3: per pixel, the best of the nearest flow texels' vectors
+uniform float edges_margin; // a neighbour's vector must match better by this much (0..1 per channel)
+uniform int edges_win;      // fix 3: 0 one sample of the frames, 1 a 5-tap window on the flow base luma
+uniform vec2 gray_texel;    // one texel of the flow base, in uv
+uniform vec2 edges_gate;    // fix 3: the vectors' spread at mid-phase (output px) where a boundary starts and is sure (0: everywhere)
+uniform vec2 still_uv;      // fix 1: output uv -> still-mask uv (the mask rounds up)
+uniform vec2 keep_gate;     // fix 1, bit 8: motion (output px at mid-phase) and agreement scale of the keep gate
+uniform int tile_on;        // fix 2: the guard per tile instead of one value for the frame
+uniform int overlay_on;     // fix 1 (bits: 1 distrust, 2 keep, 4 nearest fallback, 8 keep only where nothing moving lands, 16 trust samples that agree with the pixel's own frames): still pixels shown as they are, never fetched for moving ones
+
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
+// interleaved gradient noise (Jimenez 2014), two taps for a triangular
+// distribution of +-1 LSB: no visible pattern, no banding
+float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+
+void put(ivec2 p, vec4 c)
+{
+#ifdef PLAYER
+	float n = ign(vec2(p)) + ign(vec2(p) + vec2(37.0, 17.0)) - 1.0;
+	c.rgb = clamp(c.rgb + n / 255.0, 0.0, 1.0);
+	c.a = 1.0;
+#endif
+#ifdef DRAWN
+	dst = c;
+#else
+	imageStore(dst, p, c);
+#endif
+}
+
+// how badly the two samples along v disagree at phase t (largest channel)
+float mismatch_at(vec2 uv, vec2 v, float t)
+{
+	if (edges_win != 0) {
+		// a plus of five flow-base texels: one pixel's match decides nothing
+		vec2 p0 = uv - t * v, p1 = uv + (1.0 - t) * v;
+		float e = 0.0;
+		for (int k = 0; k < 5; ++k) {
+			vec2 o = k == 0 ? vec2(0.0) : vec2(k == 1 ? 1.0 : k == 2 ? -1.0 : 0.0, k == 3 ? 1.0 : k == 4 ? -1.0 : 0.0) * gray_texel;
+			e += abs(textureLod(gray0, p0 + o, 0.0).x - textureLod(gray1, p1 + o, 0.0).x);
+		}
+		return e * 0.2;
+	}
+	vec3 e = abs(texture(src0, uv - t * v).rgb - texture(src1, uv + (1.0 - t) * v).rgb);
+	return max(e.r, max(e.g, e.b));
+}
+
+// fix 4: the camera's motion at uv (forward, flow-level px; camera.comp)
+vec2 cam_motion(vec2 uv)
+{
+	vec2 xy = uv * 2.0 - 1.0;
+	return vec2(cam[0] + cam[1] * xy.x + cam[2] * xy.y, cam[3] + cam[4] * xy.x + cam[5] * xy.y);
+}
+
+// fix 4: how fully frame k's own pixel at uv follows the camera (1 follows,
+// 0 moves on its own): its flow against the camera's motion there
+float cam_follow(vec2 uv, int k)
+{
+	vec2 f = texture(flows, vec3(uv, float(k))).xy;
+	if (k == 1) f = -f;
+	return 1.0 - smoothstep(anime_follow.x, anime_follow.y, length(f - cam_motion(uv)));
+}
+
+// The tile map covers whole tiles of 16 flow texels past the flow's edge
+// (540 / 16 = 33.75 rows of 34): the output's uv scaled onto it
+vec2 tile_uv(vec2 uv)
+{
+	return uv * flow_size / (16.0 * vec2(textureSize(tile_guard, 0)));
+}
+
+void main()
+{
+#ifdef DRAWN
+	ivec2 p = ivec2(gl_FragCoord.xy) - out_rect.xy;
+	ivec2 size = out_rect.zw;
+	// (motion is judged in the video's own pixels, however large it is drawn)
+	vec2 px = vec2(textureSize(src0, 0));
+#else
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 size = imageSize(dst);
+	if (p.x >= size.x || p.y >= size.y) return;
+	vec2 px = vec2(size);
+#endif
+	vec2 uv = (vec2(p) + 0.5) / vec2(size);
+	vec4 c0 = texture(src0, uv), c1 = texture(src1, uv);
+	vec4 blend = mix(c0, c1, t);
+	if (mode == 1) { put(p, blend); return; }
+	// Smooth motion: what the guard glides to (the same blend mpv's
+	// oversample makes: whole frames, the refresh where two meet mixed)
+	vec4 smooth_c = mix(c0, c1, t_os);
+	// a cut holds the old frame; an identical (repeated) frame needs no motion
+	if (mode == 0 && (st.cut != 0u || st.repeat_frame != 0u)) { put(p, mix(c0, smooth_c, smooth_mix)); return; }
+
+	vec2 F = textureLod(fill, uv, 0.0).xy / flow_size;
+	// fix 3: the flow is coarse (about 2 px at 1080p, 4 px at 4K) and its
+	// bilinear sample mixes the vectors of both sides of a moving outline;
+	// each pixel tries the nearest texels' own vectors and keeps the one
+	// whose two samples agree best (the side it belongs to)
+	if (edges_on != 0) {
+		vec2 fp = uv * flow_size - 0.5;
+		ivec2 f0 = ivec2(floor(fp));
+		ivec2 fmax = ivec2(flow_size) - 1;
+		vec2 vs[4];
+		float spread = 0.0;
+		for (int k = 0; k < 4; ++k) {
+			ivec2 q = clamp(f0 + ivec2(k & 1, k >> 1), ivec2(0), fmax);
+			vs[k] = texelFetch(fill, q, 0).xy / flow_size;
+			spread = max(spread, length((vs[k] - F) * px));
+		}
+		// only at a motion boundary: there the nearest vectors part by more
+		// than a pixel or two at mid-phase; in smooth flow a neighbour that
+		// matches a little better is chance, and the bilinear mix is right
+		float boundary = edges_gate.x > 0.0 ? smoothstep(edges_gate.x, edges_gate.y, spread * min(t, 1.0 - t)) : 1.0;
+		if (boundary > 0.0) {
+			float best = mismatch_at(uv, F, t) - edges_margin;
+			vec2 pick = F;
+			for (int k = 0; k < 4; ++k) {
+				float e = mismatch_at(uv, vs[k], t);
+				if (e < best) {
+					best = e;
+					pick = vs[k];
+				}
+			}
+			F = mix(F, pick, boundary);
+		}
+	}
+	vec2 uv0 = uv - t * F, uv1 = uv + (1.0 - t) * F;
+	vec4 a = texture(src0, uv0), b = texture(src1, uv1);
+	float va = texture(vis, vec3(uv0, 0.0)).x, vb = texture(vis, vec3(uv1, 1.0)).x;
+	if (any(lessThan(uv0, vec2(0.0))) || any(greaterThan(uv0, vec2(1.0)))) va = 0.0;
+	if (any(lessThan(uv1, vec2(0.0))) || any(greaterThan(uv1, vec2(1.0)))) vb = 0.0;
+	if (anime_on != 0 && cam[11] > 0.5) {
+		// anime mode: drawn animation is not warped. What follows the
+		// camera (a pan, a zoom, a shake over a painted background) moves
+		// with the camera's model, rigidly; everything else (characters on
+		// their own drawings, effects) shows its nearest real drawing
+		bool late = t >= 0.5;
+		vec4 o = late ? c1 : c0;
+		// the fit counts when enough of the trusted flow follows it, eased
+		// in and out around that share (no pair flips between glide and hold)
+		float cw = cam[6] > 0.5 ? smoothstep(anime_share - 0.1, anime_share + 0.1, cam[7]) : 0.0;
+		if (cw > 0.0) {
+			vec2 M = cam_motion(uv) / flow_size;
+			// what is held is decided by the held drawing's own motion (the
+			// nearest frame's flow at this pixel), so the held area is
+			// exactly where that drawing shows something that does not
+			// follow the camera
+			float follow = cam_follow(uv, late ? 1 : 0);
+			// the camera's picture: each frame's sample only where its own
+			// pixel follows the camera (a character's edge is not dragged
+			// along with the background)
+			vec2 p0 = uv - t * M, p1 = uv + (1.0 - t) * M;
+			float w0 = (1.0 - t) * cam_follow(p0, 0), w1 = t * cam_follow(p1, 1);
+			if (any(lessThan(p0, vec2(0.0))) || any(greaterThan(p0, vec2(1.0)))) w0 = 0.0;
+			if (any(lessThan(p1, vec2(0.0))) || any(greaterThan(p1, vec2(1.0)))) w1 = 0.0;
+			float ws = w0 + w1;
+			vec4 cm = (texture(src0, p0) * w0 + texture(src1, p1) * w1) / max(ws, 1e-4);
+			cm = mix(o, cm, smoothstep(0.0, 0.05, ws));
+			o = mix(o, cm, follow * cw);
+		}
+		if (anime_move != 0) {
+			// Balanced (Strict takes away much of
+			// the smoothness): the characters' own motion too, drawn last so a figure
+			// that roughly follows the camera is not split between two warps.
+			// Only in tiles whose change the flow explains (the guard per
+			// tile: smooth, about 32 px at 1080p, so a figure moves or holds
+			// in one piece) and in pairs the frame's guard trusts; elsewhere
+			// the nearest drawing as in Strict. Where the two warped drawings
+			// disagree, their median with the blend, as Off does: holding
+			// single pixels there tore lines apart (a fast hand)
+			float aw0 = (1.0 - t) * va, aw1 = t * vb;
+			vec4 mm = (aw0 + aw1 > 1e-3) ? (aw0 * a + aw1 * b) / (aw0 + aw1) : mix(a, b, t);
+			float dd = abs(luma(a.rgb) - luma(b.rgb));
+			float unsure = max(va * vb * smoothstep(mismatch.x, mismatch.y, dd), (1.0 - va) * (1.0 - vb));
+			vec4 mv = mix(mm, clamp(blend, min(a, b), max(a, b)), unsure);
+			float conf = (1.0 - texture(tile_guard, tile_uv(uv)).x) * (1.0 - st.fallback);
+			o = mix(o, mv, conf);
+			// fix 1's still pixels (burned-in subtitles, logos) as Off shows
+			// them: the blend of their two real frames, unless something that
+			// really moves lands there (the same gate as Off's bit 8). The
+			// coarse flow would carry the moving character's vectors onto
+			// their edges (review of d22166c, M2)
+			if ((overlay_on & 2) != 0) {
+				float kb = texture(still, uv * still_uv).y;
+				if ((overlay_on & 8) != 0) {
+					float fm = length(F * px);
+					float s0 = texture(still, uv0 * still_uv).x, s1 = texture(still, uv1 * still_uv).x;
+					float agree = 1.0 - smoothstep(keep_gate.y * mismatch.x, keep_gate.y * mismatch.y, dd);
+					float moves = smoothstep(keep_gate.x, 3.0 * keep_gate.x, min(t, 1.0 - t) * fm);
+					kb *= 1.0 - moves * agree * va * vb * (1.0 - max(s0, s1));
+				}
+				o = mix(o, blend, kb);
+			}
+		}
+		put(p, mix(o, smooth_c, smooth_mix));
+		return;
+	}
+	// a still pixel (logo, text, subtitle, a held drawing) shows as it is;
+	// a sample that lands on one for a pixel that moves is not trusted
+	// (the background's motion carried it under the letters: ghost text)
+	float sx = 0.0, keep = 0.0, dist = 0.0;
+	if (overlay_on != 0) {
+		vec2 sm = texture(still, uv * still_uv).xy;
+		sx = sm.x;
+		keep = sm.y;
+		float m = length(F * px);
+		float s0 = texture(still, uv0 * still_uv).x, s1 = texture(still, uv1 * still_uv).x;
+		float d0 = s0 * (1.0 - sx) * smoothstep(0.5, 1.5, t * m);
+		float d1 = s1 * (1.0 - sx) * smoothstep(0.5, 1.5, (1.0 - t) * m);
+		if ((overlay_on & 16) != 0) {
+			// a still background behind something that moved (the splat
+			// often hands its pixels the mover's vector): both samples land
+			// on it, agree, and show what this pixel shows in one of its own
+			// frames; then they are right. Ghost text: the samples disagree
+			// (one on the letters), or agree on a colour this pixel never
+			// shows (both on dense letters)
+			float la = luma(a.rgb), lb = luma(b.rgb), lm = 0.5 * (la + lb);
+			float agree = 1.0 - smoothstep(mismatch.x, mismatch.y, abs(la - lb));
+			float own = 1.0 - smoothstep(mismatch.x, mismatch.y, min(abs(lm - luma(c0.rgb)), abs(lm - luma(c1.rgb))));
+			float ok = agree * own;
+			d0 *= 1.0 - ok;
+			d1 *= 1.0 - ok;
+		}
+		if ((overlay_on & 1) == 0) { d0 = 0.0; d1 = 0.0; }
+		if ((overlay_on & 2) == 0) keep = 0.0;
+		if ((overlay_on & 8) != 0) {
+			// something that really moves lands here at t (its two samples
+			// agree, both visible, neither on a still pixel): a thin object
+			// crossing a still background between two frames, never seen
+			// here in either; the warp shows it, "keep" would cut a hole
+			float agree = 1.0 - smoothstep(keep_gate.y * mismatch.x, keep_gate.y * mismatch.y, abs(luma(a.rgb) - luma(b.rgb)));
+			float moves = smoothstep(keep_gate.x, 3.0 * keep_gate.x, min(t, 1.0 - t) * m);
+			keep *= 1.0 - moves * agree * va * vb * (1.0 - max(s0, s1));
+		}
+		va *= 1.0 - d0;
+		vb *= 1.0 - d1;
+		dist = (overlay_on & 4) != 0 ? max(d0, d1) : 0.0;
+	}
+	float w0 = (1.0 - t) * va, w1 = t * vb;
+	vec4 m = (w0 + w1 > 1e-3) ? (w0 * a + w1 * b) / (w0 + w1) : mix(a, b, t);
+	vec4 med = clamp(blend, min(a, b), max(a, b));
+	float d = abs(luma(a.rgb) - luma(b.rgb));
+	float unreliable = max(va * vb * smoothstep(mismatch.x, mismatch.y, d), (1.0 - va) * (1.0 - vb));
+	// what replaces the parts the flow cannot explain: the safe median of
+	// the two samples and the blend (default), or the nearest real frame
+	vec4 nearest = t < 0.5 ? c0 : c1;
+	vec4 safe = unsure_hold != 0 ? nearest : med;
+	// distrusted samples (on a still pixel) must not come back through the
+	// median; nor may the pixel's own blend stand in (behind a moving object
+	// it holds the object at both places: a ghost): the nearest real frame
+	safe = mix(safe, nearest, dist);
+	vec4 o = mix(m, safe, unreliable);
+	float fb = tile_on != 0 ? st.fallback * texture(tile_guard, tile_uv(uv)).x : st.fallback;
+	o = mix(o, unsure_hold != 0 ? nearest : blend, fb);
+	o = mix(o, blend, keep);
+	put(p, mix(o, smooth_c, smooth_mix));
+}

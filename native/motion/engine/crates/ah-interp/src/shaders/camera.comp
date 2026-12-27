@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Audiophile Heaven Video Player: the camera's motion for anime mode
+// (Vision Engine plan, fix 4), once per pair. An affine model of the
+// forward flow (pan, zoom, rotation, shear),
+//   u = a0 + a1 x + a2 y,  v = b0 + b1 x + b2 y   (x, y in -1..1, flow-level px),
+// fitted to the flow texels the consistency check trusts, robustly: a plain
+// least-squares fit over every texel is pulled toward a character that
+// moves on its own (a quarter of the frame against a pan is enough to lose
+// the background), so the start is the most common motion (the peak of a
+// 2-D histogram of the trusted flow), then three fits, each to the texels
+// within a shrinking distance of the model before it (8 px, then 3 px and
+// the given inlier distance, plus 5 % of the model's motion). In anime mode
+// only what follows this model moves between two drawings; everything else
+// keeps its own drawing.
+//   phase 2: zero the histogram (and the trusted count)
+//   phase 3: per workgroup (64 x 32 texels), a shared histogram, added to
+//            the global one; the trusted texels counted
+//   phase 4: one workgroup finds the histogram's peak (3 x 3 bins summed):
+//            the start model, a translation
+//   phase 0: per workgroup, the sums of the trusted texels within the gate
+//            of the model in `cam`
+//   phase 1: one workgroup adds the partial sums and solves (a failed solve
+//            keeps the model before it and marks the pair: no camera)
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 16, local_size_y = 8) in;
+
+layout(binding = 0) uniform sampler2DArray flow;  // texelFetch; pixels at the flow level
+layout(binding = 1) uniform sampler2DArray vis;
+// the partial sums (12 floats a workgroup, as bits) in phases 0-1; the
+// histogram (BINS x BINS counts, then the trusted count) in phases 2-4
+layout(std430, binding = 1) buffer Partials { uint part[]; };
+layout(std430, binding = 2) buffer Camera { float cam[16]; };
+// cam: 0-5 the model (a0 a1 a2 b0 b1 b2), 6 valid (0/1), 7 inlier share
+//      (of every trusted texel), 8 trusted texels, 9 the last fit's
+//      weight, 10 a step failed (0/1), 11 the fit ran for this pair (0/1:
+//      begin_pair zeroes it; without a fit, as when anime mode was switched
+//      on after the pair was made, the compose interpolates as usual)
+uniform int phase;
+uniform int pass_n;        // 1..3; 3 is the last fit
+uniform int groups;        // partials written by phase 0
+uniform vec2 gate;         // flow-level px, plus this share of the model's motion
+
+const int BINS = 64;       // per axis
+const float BIN_PX = 2.0;  // flow-level px a bin: -64..64 px
+const int HIST = BINS * BINS;
+
+shared float acc[12][128];
+shared uint hist[HIST];
+
+bool finite(float x) { return !isnan(x) && !isinf(x); }
+
+void main()
+{
+	uint li = gl_LocalInvocationIndex;
+	ivec2 size = textureSize(flow, 0).xy;
+	if (phase == 2) {
+		// dispatched as (n, 1, 1) groups: 128 n entries
+		uint i = gl_GlobalInvocationID.y * gl_NumWorkGroups.x * 16u + gl_GlobalInvocationID.x;
+		if (i <= uint(HIST)) part[i] = 0u;
+		return;
+	}
+	if (phase == 3) {
+		for (uint i = li; i < uint(HIST); i += 128u) hist[i] = 0u;
+		barrier();
+		uint n = 0u;
+		ivec2 base = ivec2(gl_WorkGroupID.xy) * ivec2(64, 32) + ivec2(gl_LocalInvocationID.xy) * 4;
+		for (int dy = 0; dy < 4; ++dy)
+			for (int dx = 0; dx < 4; ++dx) {
+				ivec2 p = base + ivec2(dx, dy);
+				if (p.x >= size.x || p.y >= size.y) continue;
+				if (texelFetch(vis, ivec3(p, 0), 0).x <= 0.5) continue;
+				vec2 f = texelFetch(flow, ivec3(p, 0), 0).xy;
+				if (!finite(f.x) || !finite(f.y)) continue;
+				n += 1u;
+				ivec2 b = ivec2(floor(f / BIN_PX)) + BINS / 2;
+				if (all(greaterThanEqual(b, ivec2(0))) && all(lessThan(b, ivec2(BINS))))
+					atomicAdd(hist[b.y * BINS + b.x], 1u);
+			}
+		barrier();
+		for (uint i = li; i < uint(HIST); i += 128u)
+			if (hist[i] != 0u) atomicAdd(part[i], hist[i]);
+		barrier();
+		hist[li] = n;  // (the histogram is flushed: its first entries add the counts)
+		barrier();
+		for (uint o = 64u; o > 0u; o >>= 1u) {
+			if (li < o) hist[li] += hist[li + o];
+			barrier();
+		}
+		if (li == 0u && hist[0] != 0u) atomicAdd(part[HIST], hist[0]);
+		return;
+	}
+	if (phase == 4) {
+		for (uint i = li; i < uint(HIST); i += 128u) hist[i] = part[i];
+		barrier();
+		float best = -1.0, at = 0.0;
+		for (int i = int(li); i < HIST; i += 128) {
+			int bx = i % BINS, by = i / BINS;
+			uint s = 0u;
+			for (int y = max(by - 1, 0); y <= min(by + 1, BINS - 1); ++y)
+				for (int x = max(bx - 1, 0); x <= min(bx + 1, BINS - 1); ++x) s += hist[y * BINS + x];
+			if (float(s) > best) { best = float(s); at = float(i); }
+		}
+		acc[0][li] = best;
+		acc[1][li] = at;
+		barrier();
+		for (uint o = 64u; o > 0u; o >>= 1u) {
+			if (li < o && acc[0][li + o] > acc[0][li]) {
+				acc[0][li] = acc[0][li + o];
+				acc[1][li] = acc[1][li + o];
+			}
+			barrier();
+		}
+		if (li != 0u) return;
+		int i = int(acc[1][0]);
+		vec2 c = (vec2(i % BINS, i / BINS) - float(BINS / 2) + 0.5) * BIN_PX;
+		cam[0] = c.x; cam[1] = 0.0; cam[2] = 0.0;
+		cam[3] = c.y; cam[4] = 0.0; cam[5] = 0.0;
+		cam[6] = 0.0;
+		cam[7] = 0.0;
+		cam[8] = float(part[HIST]);
+		cam[9] = 0.0;
+		cam[10] = acc[0][0] >= 64.0 ? 0.0 : 1.0;
+		cam[11] = 1.0;
+		return;
+	}
+	float s[12];
+	for (int k = 0; k < 12; ++k) s[k] = 0.0;
+	if (phase == 0) {
+		ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+		if (p.x < size.x && p.y < size.y && texelFetch(vis, ivec3(p, 0), 0).x > 0.5) {
+			vec2 f = texelFetch(flow, ivec3(p, 0), 0).xy;
+			vec2 xy = (vec2(p) + 0.5) / vec2(size) * 2.0 - 1.0;
+			vec2 m = vec2(cam[0] + cam[1] * xy.x + cam[2] * xy.y, cam[3] + cam[4] * xy.x + cam[5] * xy.y);
+			// (a NaN flow fails the test and adds nothing: 0 * NaN would
+			// still poison the sums)
+			if (length(f - m) <= gate.x + gate.y * length(m)) {
+				s[0] = 1.0;
+				s[1] = xy.x;
+				s[2] = xy.y;
+				s[3] = xy.x * xy.x;
+				s[4] = xy.x * xy.y;
+				s[5] = xy.y * xy.y;
+				s[6] = f.x;
+				s[7] = xy.x * f.x;
+				s[8] = xy.y * f.x;
+				s[9] = f.y;
+				s[10] = xy.x * f.y;
+				s[11] = xy.y * f.y;
+			}
+		}
+	} else {
+		for (int g = int(li); g < groups; g += 128)
+			for (int k = 0; k < 12; ++k) s[k] += uintBitsToFloat(part[g * 12 + k]);
+	}
+	for (int k = 0; k < 12; ++k) acc[k][li] = s[k];
+	barrier();
+	for (uint o = 64u; o > 0u; o >>= 1u) {
+		if (li < o)
+			for (int k = 0; k < 12; ++k) acc[k][li] += acc[k][li + o];
+		barrier();
+	}
+	if (li != 0u) return;
+	if (phase == 0) {
+		uint g = gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x;
+		for (int k = 0; k < 12; ++k) part[g * 12u + uint(k)] = floatBitsToUint(acc[k][0]);
+		return;
+	}
+	// solve N a = r for u and v (N symmetric 3 x 3)
+	float w = acc[0][0], sx = acc[1][0], sy = acc[2][0], sxx = acc[3][0], sxy = acc[4][0], syy = acc[5][0];
+	mat3 N = mat3(w, sx, sy, sx, sxx, sxy, sy, sxy, syy);
+	float det = determinant(N);
+	bool ok = w > 64.0 && abs(det) > 1e-6 * w * w * w;
+	vec3 au = vec3(0.0), av = vec3(0.0);
+	if (ok) {
+		mat3 Ni = inverse(N);
+		au = Ni * vec3(acc[6][0], acc[7][0], acc[8][0]);
+		av = Ni * vec3(acc[9][0], acc[10][0], acc[11][0]);
+		for (int k = 0; k < 3; ++k) ok = ok && finite(au[k]) && finite(av[k]);
+	}
+	if (ok) {
+		cam[0] = au.x; cam[1] = au.y; cam[2] = au.z;
+		cam[3] = av.x; cam[4] = av.y; cam[5] = av.z;
+	} else {
+		cam[10] = 1.0;
+	}
+	if (pass_n == 3) {
+		cam[9] = w;
+		cam[7] = w / max(cam[8], 1.0);
+		cam[6] = cam[10] == 0.0 ? 1.0 : 0.0;
+	}
+}

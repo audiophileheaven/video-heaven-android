@@ -1,0 +1,20 @@
+[package]
+name = "heaven-usb"
+description = "A USB Audio Class driver on Linux's and Android's usbdevfs, with the ring, the renderer and the software volume that feed it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "heaven_usb"
+
+[dependencies]
+rtrb = "0.4.1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.191"
+
+[features]
+# The made-up DAC, for tests and examples (never in an app for people).
+sim = []

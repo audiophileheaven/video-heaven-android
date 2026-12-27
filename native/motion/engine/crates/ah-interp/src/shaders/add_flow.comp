@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Ported to an OpenGL compute shader from Futatabi (part of Nageru),
+// futatabi/add_base_flow.frag, nageru 2.3.4. Copyright (C) 2015 Steinar H. Gunderson
+// <steinar+nageru@gunderson.no>, GPL-3.0-or-later. Changes for the
+// Audiophile Heaven Video Player: compute, in place.
+//
+// Variational refinement, last step: base flow += differential flow.
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 16, local_size_y = 8) in;
+
+INPLACE(FMT_FLOW, 0, 0, base_flow, base_flow_in);
+READS(FMT_VR2, 1, 1, diff_flow);
+
+void main()
+{
+	ivec3 p = ivec3(gl_GlobalInvocationID);
+	ivec2 size = imageSize(base_flow).xy;
+	if (p.x >= size.x || p.y >= size.y) return;
+	imageStore(base_flow, p, vec4(LOAD_IN(base_flow, base_flow_in, p).xy + LOAD(diff_flow, p).xy, 0.0, 0.0));
+}

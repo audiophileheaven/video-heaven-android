@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Audiophile Heaven Video Player: push-pull hole filling (Gortler et al.
+// 1996), the pull half: each coarser texel is the weighted mean of its four
+// children, weight min(1, sum of weights).
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 16, local_size_y = 8) in;
+
+layout(binding = 0) uniform sampler2D fill;  // texelFetch of the finer level
+layout(FMT_FILL, binding = 0) writeonly uniform image2D dst;  // the coarser level
+uniform int src_level;
+
+void main()
+{
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 size = imageSize(dst);
+	if (p.x >= size.x || p.y >= size.y) return;
+	ivec2 ssize = textureSize(fill, src_level);
+	vec3 acc = vec3(0.0);
+	for (int dy = 0; dy < 2; ++dy) {
+		for (int dx = 0; dx < 2; ++dx) {
+			ivec2 q = min(2 * p + ivec2(dx, dy), ssize - 1);
+			vec4 c = texelFetch(fill, q, src_level);
+			acc += vec3(c.xy * c.z, c.z);
+		}
+	}
+	vec2 f = acc.z > 0.0 ? acc.xy / acc.z : vec2(0.0);
+	imageStore(dst, p, vec4(f, min(acc.z, 1.0), 0.0));
+}

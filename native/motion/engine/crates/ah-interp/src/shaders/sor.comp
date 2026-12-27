@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Ported to an OpenGL compute shader from Futatabi (part of Nageru),
+// futatabi/sor.vert + sor.frag, nageru 2.3.4. Copyright (C) 2015 Steinar H. Gunderson
+// <steinar+nageru@gunderson.no>, GPL-3.0-or-later. Changes for the
+// Audiophile Heaven Video Player: compute; each red or black pass dispatches only its own half of the pixels, updating the differential flow in place.
+//
+// Variational refinement, step 5: red-black successive over-relaxation.
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 16, local_size_y = 8) in;
+
+READS(rgba32f, 0, 0, eq_img);
+READS(FMT_VR2, 1, 1, b_img);
+READS(r32f, 2, 2, diffusivity);
+INPLACE(FMT_VR2, 3, 3, diff_flow, diff_flow_in);
+uniform int phase;
+
+ivec2 size;
+int dir;
+ivec3 at(ivec2 q) { return ivec3(clamp(q, ivec2(0), size - 1), dir); }
+float g(ivec2 q) { return LOAD(diffusivity, at(q)).x; }
+vec2 df(ivec2 q) { return LOAD_IN(diff_flow, diff_flow_in, at(q)).xy; }
+
+void main()
+{
+	dir = int(gl_GlobalInvocationID.z);
+	size = imageSize(diff_flow).xy;
+	int y = int(gl_GlobalInvocationID.y);
+	ivec2 p = ivec2(2 * int(gl_GlobalInvocationID.x) + ((y + phase) & 1), y);
+	if (p.x >= size.x || p.y >= size.y) return;
+
+	vec4 eq = LOAD(eq_img, at(p));
+	float inv_A11 = eq.x, A12 = eq.y, inv_A22 = eq.z;
+	vec2 b = LOAD(b_img, at(p)).xy;
+
+	float gc = g(p);
+	float smooth_l = p.x > 0 ? 0.5 * (g(p - ivec2(1, 0)) + gc) : 0.0;
+	float smooth_r = p.x < size.x - 1 ? 0.5 * (g(p + ivec2(1, 0)) + gc) : 0.0;
+	float smooth_d = p.y > 0 ? 0.5 * (g(p - ivec2(0, 1)) + gc) : 0.0;
+	float smooth_u = p.y < size.y - 1 ? 0.5 * (g(p + ivec2(0, 1)) + gc) : 0.0;
+	// The neighbours have the other colour, so they are stable in this pass.
+	b += smooth_l * df(p - ivec2(1, 0));
+	b += smooth_r * df(p + ivec2(1, 0));
+	b += smooth_d * df(p - ivec2(0, 1));
+	b += smooth_u * df(p + ivec2(0, 1));
+
+	const float omega = 1.8;
+	vec2 d = df(p);
+	float sigma_u = A12 * d.y;
+	d.x += omega * ((b.x - sigma_u) * inv_A11 - d.x);
+	float sigma_v = A12 * d.x;
+	d.y += omega * ((b.y - sigma_v) * inv_A22 - d.y);
+	imageStore(diff_flow, ivec3(p, dir), vec4(d, 0.0, 0.0));
+}

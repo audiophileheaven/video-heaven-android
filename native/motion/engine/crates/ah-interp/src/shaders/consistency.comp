@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Audiophile Heaven Video Player: forward-backward consistency, once per
+// pair. Follow a pixel's flow into the other frame and the other frame's
+// flow back: if it comes home, the pixel is visible in both frames.
+// Thresholds as tools/interp-proto.py (0.5 px + 5 % of the motion, in
+// 1080p pixels), made soft (linear between 1x and 2x the threshold) so the
+// weights never switch abruptly. Also the guard's sums: how much of the
+// frame difference the flow explains (warp residual against the plain
+// difference), and the count of failing pixels.
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 16, local_size_y = 8) in;
+
+layout(binding = 0) uniform sampler2DArray flow;  // linear, clamp; pixels at the flow level
+layout(binding = 1) uniform sampler2D gray0;      // linear, explicit mip level
+layout(binding = 2) uniform sampler2D gray1;
+layout(FMT_UNIT, binding = 0) writeonly uniform image2DArray vis;
+layout(r32ui, binding = 1) uniform uimage2D tile_sums;  // fix 2: per 16 x 16 tile, res | dif | n (tiles.comp)
+uniform int tiles_w;      // 0: no tile sums
+#include "state.glsl"
+uniform float px_scale;  // flow-level pixels -> 1080p pixels
+uniform float thr_base;  // 1080p pixels
+uniform int lod;
+
+shared uint local_incons, local_res, local_dif, local_n;
+
+float img(int layer, vec2 tc)
+{
+	return layer == 0 ? textureLod(gray0, tc, float(lod)).x : textureLod(gray1, tc, float(lod)).x;
+}
+
+void main()
+{
+	if (gl_LocalInvocationIndex == 0u) { local_incons = 0u; local_res = 0u; local_dif = 0u; local_n = 0u; }
+	barrier();
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	int dir = int(gl_GlobalInvocationID.z);
+	ivec2 size = textureSize(flow, 0).xy;
+	if (p.x < size.x && p.y < size.y) {
+		vec2 f = texelFetch(flow, ivec3(p, dir), 0).xy;
+		vec2 q = (vec2(p) + 0.5 + f) / vec2(size);
+		bool inside = all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0)));
+		vec2 back = texture(flow, vec3(q, 1 - dir)).xy;
+		float e = length(f + back) * px_scale;
+		float mag = (length(f) + length(back)) * px_scale;
+		float thr = thr_base + 0.05 * mag;
+		float v = inside ? clamp((2.0 * thr - e) / thr, 0.0, 1.0) : 0.0;
+		imageStore(vis, ivec3(p, dir), vec4(v));
+		if (v < 0.5) atomicAdd(local_incons, 1u);
+		if (inside) {
+			vec2 tc = (vec2(p) + 0.5) / vec2(size);
+			float i_ref = img(dir, tc);
+			atomicAdd(local_res, uint(abs(img(1 - dir, q) - i_ref) * 256.0 + 0.5));
+			atomicAdd(local_dif, uint(abs(img(1 - dir, tc) - i_ref) * 256.0 + 0.5));
+			atomicAdd(local_n, 1u);
+		}
+	}
+	barrier();
+	if (gl_LocalInvocationIndex == 0u) {
+		if (local_incons > 0u) atomicAdd(st.incons, local_incons);
+		atomicAdd(st.res_sum, local_res);
+		atomicAdd(st.dif_sum, local_dif);
+		atomicAdd(st.flow_n, local_n);
+		if (tiles_w > 0) {
+			// a 16 x 8 group lies in one 16 x 16 tile
+			ivec2 tq = ivec2(gl_WorkGroupID.x, gl_WorkGroupID.y / 2u);
+			imageAtomicAdd(tile_sums, tq, local_res);
+			imageAtomicAdd(tile_sums, ivec2(tq.x + tiles_w, tq.y), local_dif);
+			imageAtomicAdd(tile_sums, ivec2(tq.x + 2 * tiles_w, tq.y), local_n);
+		}
+	}
+}

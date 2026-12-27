@@ -1,0 +1,27 @@
+mpv 0.42.0, changed for the Audiophile Heaven Video Player (24 Dec 2026). Licence of this change: LGPL-2.1-or-later, like
+the file it changes.
+
+The colours a Matroska or WebM file names are handed to the decoder with the rest of what the file says. FFmpeg's MediaCodec
+part (ffmpeg-01-film-colours.patch) tells them to Android. Other files bring them along already.
+
+--- a/common/av_common.c
++++ b/common/av_common.c
+@@ -27,6 +27,7 @@
+ #include <libavutil/cpu.h>
+ #include <libavcodec/avcodec.h>
+ #include <libavformat/avformat.h>
++#include <libplacebo/utils/libav.h>
+ 
+ #include "config.h"
+ 
+@@ -90,6 +91,10 @@
+     // Video only
+     avp->width = c->disp_w;
+     avp->height = c->disp_h;
++    avp->color_primaries = pl_primaries_to_av(c->color.primaries);
++    avp->color_trc = pl_transfer_to_av(c->color.transfer);
++    avp->color_space = pl_system_to_av(c->repr.sys);
++    avp->color_range = pl_levels_to_av(c->repr.levels);
+ 
+     // Audio only
+     avp->sample_rate = c->samplerate;

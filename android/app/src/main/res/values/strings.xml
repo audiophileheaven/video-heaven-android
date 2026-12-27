@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- In the store, on the About page and in the licences. -->
+    <string name="app_name">Audiophile Heaven Video Player</string>
+    <!-- Everywhere on the phone: under the icon, notification, recent apps, Android's own questions and lists. -->
+    <string name="app_short">Video Heaven</string>
+</resources>

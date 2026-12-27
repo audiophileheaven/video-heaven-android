@@ -1,0 +1,5 @@
+# The version the app was built with; rustup fetches it by itself. Another one works too, but then the libraries are not the same byte for byte.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+targets = ["aarch64-linux-android", "x86_64-linux-android"]

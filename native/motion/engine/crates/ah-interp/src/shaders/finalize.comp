@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Audiophile Heaven Video Player: turn the pair's sums into decisions, on
+// the GPU, so the compose pass never waits for the CPU.
+//   cut score = 0.5 * MAD / 0.12 + 0.5 * Bhattacharyya / 0.35 (prototype);
+//               a cut above cut_threshold, or a "soft cut" when a high
+//               score comes with a failed motion match (most flow pixels
+//               inconsistent and the warp explaining little): dark shots
+//               with similar histograms slip under the score alone
+//   repeat    = at the flow base, the mean difference and the largest
+//               16 x 16-block mean difference both tiny
+//   fallback  = the flow explains too little of the change (warp residual
+//               close to the plain difference) while the frames do change
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 1) in;
+#include "state.glsl"
+uniform float cut_threshold;
+uniform float repeat_mean;    // 8-bit levels
+uniform float repeat_block;   // 8-bit levels
+uniform float fallback_lo, fallback_hi;  // residual ratio ramp
+uniform float dif_lo, dif_hi;            // mean plain difference ramp, 8-bit levels
+uniform float flow_pixels;    // both directions
+uniform vec3 soft_cut;        // score, inconsistent share, residual ratio
+
+void main()
+{
+	float n = max(float(st.npix), 1.0);
+	st.mad = float(st.mad_sum) / n / 255.0;
+	float s1 = 0.0, s2 = 0.0, bc = 0.0;
+	for (int i = 0; i < 32; ++i) {
+		float a = float(st.hist[i]), b = float(st.hist[32 + i]);
+		s1 += a;
+		s2 += b;
+		bc += sqrt(a * b);
+	}
+	float norm = s1 * s2 > 1e-6 ? 1.0 / sqrt(s1 * s2) : 1.0;
+	st.hist_dist = sqrt(max(1.0 - bc * norm, 0.0));
+	st.cut_score = 0.5 * st.mad / 0.12 + 0.5 * st.hist_dist / 0.35;
+	bool hard = st.cut_score > cut_threshold;
+	float l0_mean = float(st.l0_dif_sum) / 256.0 / max(float(st.l0_n), 1.0);
+	st.repeat_frame = (l0_mean < repeat_mean && float(st.blk_max) / 256.0 < repeat_block) ? 1u : 0u;
+	st.incons_frac = float(st.incons) / max(flow_pixels, 1.0);
+	float fn = max(float(st.flow_n), 1.0);
+	st.mean_dif = float(st.dif_sum) / 256.0 / fn * 255.0;
+	st.res_ratio = float(st.res_sum) / max(float(st.dif_sum), 1.0);
+	st.fallback = smoothstep(fallback_lo, fallback_hi, st.res_ratio) * smoothstep(dif_lo, dif_hi, st.mean_dif);
+	// the soft cut needs the flow, so it only counts once the consistency pass ran
+	bool soft = st.flow_n > 0u && st.cut_score >= soft_cut.x && st.incons_frac >= soft_cut.y && st.res_ratio >= soft_cut.z;
+	st.cut = (hard || soft) ? 1u : 0u;
+}

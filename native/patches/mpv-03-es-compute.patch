@@ -1,0 +1,94 @@
+mpv 0.42.0, changed for the Audiophile Heaven Video Player (23 Dec 2026). Licence of this change: LGPL-2.1-or-later, like
+the files it changes.
+
+Compute shaders under OpenGL ES: a shader may write only into textures of fixed ("immutable") storage there, and mpv made
+none, so every user shader with //!COMPUTE failed on a phone. Textures a shader may write are now made with glTexStorage2D,
+and the place such an image is bound to stands in the shader's text, as OpenGL ES asks.
+
+A paused picture is kept in 8 bits, as the app shows it, not in floats: some drivers refuse the copy, and it was black.
+
+--- a/video/out/opengl/common.h
++++ b/video/out/opengl/common.h
+@@ -175,6 +175,7 @@
+     void (GLAPIENTRY *ProgramBinary)(GLuint, GLenum, const void *, GLsizei);
+ 
+     void (GLAPIENTRY *DispatchCompute)(GLuint, GLuint, GLuint);
++    void (GLAPIENTRY *TexStorage2D)(GLenum, GLsizei, GLenum, GLsizei, GLsizei);
+     void (GLAPIENTRY *BindImageTexture)(GLuint, GLuint, GLint, GLboolean,
+                                         GLint, GLenum, GLenum);
+     void (GLAPIENTRY *MemoryBarrier)(GLbitfield);
+--- a/video/out/opengl/common.c
++++ b/video/out/opengl/common.c
+@@ -382,6 +382,15 @@
+     },
+     {
+         .ver_core = 420,
++        .ver_es_core = 300,
++        .extension = "GL_ARB_texture_storage",
++        .functions = (const struct gl_function[]) {
++            DEF_FN(TexStorage2D),
++            {0}
++        },
++    },
++    {
++        .ver_core = 420,
+         .ver_es_core = 310,
+         .extension = "GL_ARB_shader_image_load_store",
+         .functions = (const struct gl_function[]) {
+--- a/video/out/opengl/ra_gl.c
++++ b/video/out/opengl/ra_gl.c
+@@ -350,6 +350,16 @@
+                        0, tex_gl->format, tex_gl->type, params->initial_data);
+         break;
+     case 2:
++        // OpenGL ES lets shaders write into immutable textures only.
++        if (params->storage_dst && gl->es >= 310 && gl->TexStorage2D) {
++            gl->TexStorage2D(tex_gl->target, 1, tex_gl->internal_format,
++                             params->w, params->h);
++            if (params->initial_data)
++                gl->TexSubImage2D(tex_gl->target, 0, 0, 0, params->w,
++                                  params->h, tex_gl->format, tex_gl->type,
++                                  params->initial_data);
++            break;
++        }
+         gl->TexImage2D(tex_gl->target, 0, tex_gl->internal_format, params->w,
+                        params->h, 0, tex_gl->format, tex_gl->type,
+                        params->initial_data);
+@@ -912,8 +922,11 @@
+         // the texture/image unit bindings after creating the shader program,
+         // since specifying it directly requires GLSL 4.20+
+         switch (params->inputs[n].type) {
+-        case RA_VARTYPE_TEX:
+         case RA_VARTYPE_IMG_W:
++            if (gl->es)
++                break; // (it stands in the shader's text)
++            MP_FALLTHROUGH;
++        case RA_VARTYPE_TEX:
+             gl->Uniform1i(loc, params->inputs[n].binding);
+             break;
+         }
+--- a/video/out/gpu/shader_cache.c
++++ b/video/out/gpu/shader_cache.c
+@@ -724,7 +724,8 @@
+             // type of data we will be reading/writing to this image.
+             const char *fmt = u->v.tex->params.format->glsl_format;
+ 
+-            if (sc->ra->glsl_vulkan) {
++            // (OpenGL ES takes an image's place from the shader's text only)
++            if (sc->ra->glsl_vulkan || sc->ra->glsl_es) {
+                 if (fmt) {
+                     ADD(dst, "layout(binding=%d, %s) ", u->input.binding, fmt);
+                 } else {
+--- a/video/out/gpu/video.c
++++ b/video/out/gpu/video.c
+@@ -3619,6 +3619,10 @@
+                     const struct ra_format *fmt = fbo->tex->params.format;
+                     if (fmt->dummy_format)
+                         fmt = p->fbo_format;
++                    // (the app paints into 8 bits only; a copy from float to
++                    // 8 bits is refused by some OpenGL ES drivers)
++                    if (p->ra->glsl_es && ra_find_named_format(p->ra, "rgba8"))
++                        fmt = ra_find_named_format(p->ra, "rgba8");
+                     r = ra_tex_resize(p->ra, p->log, &p->output_tex,
+                                       fbo->tex->params.w, fbo->tex->params.h,
+                                       fmt);

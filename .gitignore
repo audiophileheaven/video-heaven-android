@@ -1,0 +1,10 @@
+.gradle/
+build/
+native/dl/
+native/out/
+native/src/
+native/work/
+native/motion/out/
+native/target/
+local.properties
+*.jks

@@ -1,0 +1,11 @@
+[package]
+name = "ah-comb"
+description = "Are a video's pictures woven of two moments (comb lines), and how to take them apart: looked at, not believed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+# the C interface, include/ah_comb.h: a player that is not Rust (the phone's)
+capi = []

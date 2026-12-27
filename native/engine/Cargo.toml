@@ -1,0 +1,9 @@
+[workspace]
+resolver = "3"
+members = ["crates/heaven-usb"]
+
+[workspace.package]
+version = "0.7.4"
+edition = "2024"
+license = "GPL-3.0-or-later"
+rust-version = "1.89"

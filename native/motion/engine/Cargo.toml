@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = ["crates/ah-interp"]
+
+[workspace.package]
+version = "0.3.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+rust-version = "1.90"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "symbols"
+panic = "abort"
+
+# The motion engine as a library with a C interface (crates/ah-interp, capi): a
+# panic has to stop at its edge, not take the player with it.
+[profile.capi]
+inherits = "release"
+panic = "unwind"

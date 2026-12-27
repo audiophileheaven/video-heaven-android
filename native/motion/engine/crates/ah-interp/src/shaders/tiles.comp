@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Audiophile Heaven Video Player: the guard per tile (Vision Engine plan,
+// fix 2). The consistency pass sums, per tile of 16 x 16 flow texels, the
+// warp residual, the plain difference and the pixel count (as it sums them
+// for the whole frame). Here each tile turns its sums, smoothed over its
+// 3 x 3 neighbourhood (a tent), into its share of the whole-frame guard:
+// when the frame's guard falls back (a spinning fan, a big jump), only the
+// areas the flow cannot explain take it, and the rest keeps its motion; a
+// frame whose guard stays off is drawn exactly as before.
+//   phase 0: zero the sums (before the consistency pass)
+//   phase 1: the guard per tile
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(r32ui, binding = 0) uniform uimage2D sums;      // (tw * 3) x th: res | dif | n
+layout(FMT_UNIT, binding = 1) writeonly uniform image2D guard;  // tw x th
+uniform int phase;
+uniform ivec2 tiles;          // tw, th
+uniform vec2 tile_ramp;       // residual ratio ramp of a tile
+uniform float dif_lo, dif_hi;            // mean plain difference ramp, 8-bit levels
+
+void main()
+{
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	if (p.x >= tiles.x || p.y >= tiles.y) return;
+	if (phase == 0) {
+		for (int k = 0; k < 3; ++k) imageStore(sums, ivec2(p.x + k * tiles.x, p.y), uvec4(0u));
+		return;
+	}
+	float res = 0.0, dif = 0.0, n = 0.0;
+	for (int y = -1; y <= 1; ++y) {
+		for (int x = -1; x <= 1; ++x) {
+			ivec2 q = p + ivec2(x, y);
+			if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, tiles))) continue;
+			float w = float((2 - abs(x)) * (2 - abs(y)));
+			res += w * float(imageLoad(sums, q).x);
+			dif += w * float(imageLoad(sums, ivec2(q.x + tiles.x, q.y)).x);
+			n += w * float(imageLoad(sums, ivec2(q.x + 2 * tiles.x, q.y)).x);
+		}
+	}
+	float ratio = res / max(dif, 1.0);
+	float mean_dif = dif / 256.0 / max(n, 1.0) * 255.0;
+	// how much of the frame's guard this tile takes: none where the flow
+	// explains the change (or nothing changes), all of it where it does not
+	float w = smoothstep(tile_ramp.x, tile_ramp.y, ratio) * smoothstep(0.5 * dif_lo, dif_lo, mean_dif);
+	imageStore(guard, p, vec4(w));
+}

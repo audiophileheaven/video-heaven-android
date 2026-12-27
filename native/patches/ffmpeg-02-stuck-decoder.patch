@@ -1,0 +1,103 @@
+FFmpeg 9.1, changed for the Audiophile Heaven Video Player (26 Dec 2026). Licence of this change: LGPL-2.1-or-later, like
+the file it changes.
+
+An Android decoder (MediaCodec) that takes no packet and gives no picture: FFmpeg asked it again for good, as fast as it
+could, and the player around it never came back. Now it gives up after two seconds with an error, so that the player can
+take another decoder. Between questions it waits a thousandth of a second. A flush lets the decoder try again.
+And after the last packet: FFmpeg could say "ask me later" when nothing more was to come (a clip of a few frames, all of
+them sent before the first picture came out), and the player waited for good. Now it asks on until a picture or the end.
+
+--- a/libavcodec/mediacodecdec.c
++++ b/libavcodec/mediacodecdec.c
+@@ -31,6 +31,7 @@
+ #include "libavutil/opt.h"
+ #include "libavutil/intreadwrite.h"
+ #include "libavutil/pixfmt.h"
++#include "libavutil/time.h"
+ #include "libavutil/internal.h"
+ 
+ #include "avcodec.h"
+@@ -57,6 +58,9 @@
+     int delay_flush;
+     int amlogic_mpeg2_api23_workaround;
+ 
++    /* the decoder took nothing and gave nothing for STUCK_US: not asked again before a flush */
++    int stuck;
++
+     int use_ndk_codec;
+     // Ref. MediaFormat KEY_OPERATING_RATE
+     int operating_rate;
+@@ -528,11 +532,31 @@
+     return ret;
+ }
+ 
++/* How long a decoder may neither take a packet nor give a picture. The film stands still for that long either way. */
++#define STUCK_US 2000000
++
++/* After the last packet: a picture, the end or an error, never "later". Nothing more is sent then, so whoever is told
++ * "later" waits for good (a clip whose packets have all gone in before its first picture comes out). */
++static int receive_at_end(AVCodecContext *avctx, MediaCodecContext *s, AVFrame *frame)
++{
++    int64_t since = av_gettime_relative();
++    int ret;
++
++    do {
++        ret = ff_mediacodec_dec_receive(avctx, s->ctx, frame, true);
++    } while (ret == AVERROR(EAGAIN) && av_gettime_relative() - since < STUCK_US);
++    return ret == AVERROR(EAGAIN) ? AVERROR_EOF : ret;
++}
++
+ static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
+ {
+     MediaCodecContext *s = avctx->priv_data;
+     int ret;
+     ssize_t index;
++    int64_t since = 0;
++
++    if (s->stuck)
++        return AVERROR_EXTERNAL;
+ 
+     /* In delay_flush mode, wait until the user has released or rendered
+        all retained frames. */
+@@ -561,10 +585,23 @@
+                  * return EAGAIN, which violate the design.
+                  */
+                 if (ff_AMediaCodec_infoTryAgainLater(s->ctx->codec, index) &&
+-                    ret == AVERROR(EAGAIN))
++                    ret == AVERROR(EAGAIN)) {
++                    /* (without an end this would go round for good, as fast as it can, when the decoder is stuck) */
++                    int64_t now = av_gettime_relative();
++                    if (!since) {
++                        since = now;
++                    } else if (now - since > STUCK_US) {
++                        av_log(avctx, AV_LOG_ERROR, "the decoder takes nothing and gives nothing: given up\n");
++                        s->stuck = 1;
++                        return AVERROR_EXTERNAL;
++                    } else if (now - since > 20000) {
++                        av_usleep(1000);
++                    }
+                     continue;
++                }
+                 return ret;
+             }
++            since = 0;
+             s->ctx->current_input_buffer = index;
+         }
+ 
+@@ -600,7 +637,7 @@
+             ret = ff_mediacodec_dec_send(avctx, s->ctx, &null_pkt, true);
+             if (ret < 0)
+                 return ret;
+-            return ff_mediacodec_dec_receive(avctx, s->ctx, frame, true);
++            return receive_at_end(avctx, s, frame);
+         } else if (ret == AVERROR(EAGAIN) && s->ctx->current_input_buffer < 0) {
+             return ff_mediacodec_dec_receive(avctx, s->ctx, frame, true);
+         } else if (ret < 0) {
+@@ -617,6 +654,7 @@
+ 
+     av_packet_unref(&s->buffered_pkt);
+ 
++    s->stuck = 0;
+     ff_mediacodec_dec_flush(avctx, s->ctx);
+ }
+ 

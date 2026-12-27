@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Ported to an OpenGL compute shader from Futatabi (part of Nageru),
+// futatabi/derivatives.frag, nageru 2.3.4. Copyright (C) 2015 Steinar H. Gunderson
+// <steinar+nageru@gunderson.no>, GPL-3.0-or-later. Changes for the
+// Audiophile Heaven Video Player: compute, clamped texel fetches.
+//
+// Variational refinement, step 2: first derivatives of I (5-tap central
+// differences) and beta_0, the gradient-magnitude normaliser of DeepFlow.
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 16, local_size_y = 8) in;
+
+READS(r32f, 0, 0, I_img);
+layout(FMT_VR2, binding = 1) writeonly uniform image2DArray I_x_y_img;
+layout(r32f, binding = 2) writeonly uniform image2DArray beta_0_img;
+
+ivec2 size;
+int dir;
+float I(ivec2 q) { return LOAD(I_img, ivec3(clamp(q, ivec2(0), size - 1), dir)).x; }
+
+void main()
+{
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	dir = int(gl_GlobalInvocationID.z);
+	size = SIZE(I_img).xy;
+	if (p.x >= size.x || p.y >= size.y) return;
+	vec2 d;
+	d.x = (I(p + ivec2(1, 0)) - I(p - ivec2(1, 0))) * (2.0/3.0) + (I(p - ivec2(2, 0)) - I(p + ivec2(2, 0))) * (1.0/12.0);
+	d.y = (I(p + ivec2(0, 1)) - I(p - ivec2(0, 1))) * (2.0/3.0) + (I(p - ivec2(0, 2)) - I(p + ivec2(0, 2))) * (1.0/12.0);
+	imageStore(I_x_y_img, ivec3(p, dir), vec4(d, 0.0, 0.0));
+	// DeepFlow's nudge zeta^2 = 0.1^2 on a 0..255 scale, here on 0..1.
+	imageStore(beta_0_img, ivec3(p, dir), vec4(1.0 / (d.x * d.x + d.y * d.y + 1e-7)));
+}

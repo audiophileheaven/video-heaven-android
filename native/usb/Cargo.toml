@@ -1,0 +1,18 @@
+# A film's sound through the shared engine's USB driver (docs/USB-SOUND.md). The engine's code is used as it is; what is here is ours.
+[package]
+name = "ahusb"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+heaven-usb = { path = "../engine/crates/heaven-usb" }
+rtrb = "0.4.1"
+
+[features]
+# The engine's simulated DACs instead of a real one (emulator tests, never in an app for people).
+sim = ["heaven-usb/sim"]

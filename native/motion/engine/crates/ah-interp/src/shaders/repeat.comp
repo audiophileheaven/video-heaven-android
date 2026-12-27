@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Audiophile Heaven Video Player: repeated-frame statistics at the flow
+// base (about 960 x 540): the mean absolute luma difference, and the
+// largest 16 x 16-block mean difference. A frame that repeats its
+// predecessor (anime drawn on twos or threes) keeps every block under
+// about 2 levels; anything that visibly moves, even slowly, does not.
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(binding = 0) uniform sampler2D gray0;
+layout(binding = 1) uniform sampler2D gray1;
+#include "state.glsl"
+
+// a flow base of half the size (a phone's): four blocks of 8 x 8 in a group,
+// the same piece of the picture as 16 x 16 at 960
+uniform int small_blocks;
+shared uint s_sum[4], s_n[4];
+
+void main()
+{
+	if (gl_LocalInvocationIndex < 4u) { s_sum[gl_LocalInvocationIndex] = 0u; s_n[gl_LocalInvocationIndex] = 0u; }
+	barrier();
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 size = textureSize(gray0, 0);
+	if (p.x < size.x && p.y < size.y) {
+		float d = abs(texelFetch(gray0, p, 0).x - texelFetch(gray1, p, 0).x) * 255.0;
+		int k = small_blocks != 0 ? ((p.x >> 3) & 1) + 2 * ((p.y >> 3) & 1) : 0;
+		atomicAdd(s_sum[k], uint(d * 256.0 + 0.5));
+		atomicAdd(s_n[k], 1u);
+	}
+	barrier();
+	uint i = gl_LocalInvocationIndex;
+	if (i < 4u && s_n[i] > 0u) {
+		atomicAdd(st.l0_dif_sum, s_sum[i]);
+		atomicAdd(st.l0_n, s_n[i]);
+		atomicMax(st.blk_max, s_sum[i] / s_n[i]);
+	}
+}

@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Audiophile Heaven Video Player: forward splatting of both flows to time
+// t (the idea of Futatabi's splat pass and of Herbst, Seitz and Baker 2009),
+// as a compute pass with 32-bit atomics instead of a depth test: each
+// target texel keeps the most photo-consistent candidate,
+//   key = priority (10 bits, |I1(x + f) - I0(x)|) << 22 | source index (22 bits).
+// Each source covers the 2 x 2 texels around where it lands (footprint 2),
+// or the one it lands in (footprint 1).
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 16, local_size_y = 8) in;
+
+layout(binding = 0) uniform sampler2DArray flow;  // texelFetch; pixels at the flow level
+layout(binding = 1) uniform sampler2D gray0;      // linear, explicit mip level
+layout(binding = 2) uniform sampler2D gray1;
+layout(r32ui, binding = 0) uniform uimage2D splat;
+uniform float t;
+uniform int lod;
+uniform int footprint;
+
+float img(int layer, vec2 tc)
+{
+	return layer == 0 ? textureLod(gray0, tc, float(lod)).x : textureLod(gray1, tc, float(lod)).x;
+}
+
+void main()
+{
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	int dir = int(gl_GlobalInvocationID.z);
+	ivec2 size = imageSize(splat);
+	if (p.x >= size.x || p.y >= size.y) return;
+	vec2 f = texelFetch(flow, ivec3(p, dir), 0).xy;
+	float a = dir == 0 ? t : 1.0 - t;
+	vec2 land = vec2(p) + 0.5 + f * a;
+	vec2 inv = 1.0 / vec2(size);
+	float i_src = img(dir, (vec2(p) + 0.5) * inv);
+	float i_dst = img(1 - dir, (vec2(p) + 0.5 + f) * inv);
+	uint prio = uint(min(abs(i_dst - i_src) * 4.0, 1.0) * 1023.0 + 0.5);
+	uint idx = uint(dir * size.x * size.y + p.y * size.x + p.x);
+	uint key = (prio << 22) | idx;
+	if (footprint <= 1) {
+		ivec2 q = ivec2(floor(land));
+		if (all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, size))) imageAtomicMin(splat, q, key);
+	} else {
+		ivec2 b = ivec2(floor(land - 0.5));
+		for (int dy = 0; dy < 2; ++dy) {
+			for (int dx = 0; dx < 2; ++dx) {
+				ivec2 q = b + ivec2(dx, dy);
+				if (all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, size))) imageAtomicMin(splat, q, key);
+			}
+		}
+	}
+}

@@ -1,0 +1,57 @@
+name: Something is wrong
+description: The app does not do what it should
+labels: [fault]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you saw or heard, and what you expected. A picture helps.
+    validations:
+      required: true
+  - type: dropdown
+    id: again
+    attributes:
+      label: Does it happen again?
+      options: [Every time, Sometimes, Only once so far, I have not tried]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of the app
+      description: Settings, About
+      placeholder: "0.6.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: Where is it from?
+      options: [Google Play, Built it myself]
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Your phone and its Android
+      placeholder: Pixel 8, Android 16
+    validations:
+      required: true
+  - type: dropdown
+    id: motion
+    attributes:
+      label: Was smooth motion on?
+      description: "In the film: More, Motion"
+      options: ["As filmed", "60", "120", "I do not know"]
+  - type: textarea
+    id: file
+    attributes:
+      label: The file
+      description: "What kind of file it was: in the film, More, Information shows it. No film itself, please."
+  - type: textarea
+    id: numbers
+    attributes:
+      label: The app's page of numbers
+      description: "Settings, About, touch the version five times, then: Copy all of it. Read it first: the names of your films are in it, and you may take them out."
+      render: text

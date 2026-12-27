@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security
+    url: https://github.com/audiophileheaven/video-heaven-android/blob/main/SECURITY.md
+    about: A video or another app can make this one do something it should not. Please write to us, not here.

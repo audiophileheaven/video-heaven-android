@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Audiophile Heaven Video Player: decode the splat winners into the flow at
+// time t (as forward flow 0 -> 1, pixels of the flow level) with weight 1,
+// holes with weight 0; and reset the splat buffer for the next frame.
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 16, local_size_y = 8) in;
+
+layout(binding = 0) uniform sampler2DArray flow;
+layout(r32ui, binding = 0) uniform uimage2D splat;
+layout(FMT_FILL, binding = 1) writeonly uniform image2D fill0;
+
+void main()
+{
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 size = imageSize(splat);
+	if (p.x >= size.x || p.y >= size.y) return;
+	uint key = imageLoad(splat, p).x;
+	imageStore(splat, p, uvec4(0xffffffffu));
+	if (key == 0xffffffffu) {
+		imageStore(fill0, p, vec4(0.0));
+		return;
+	}
+	uint idx = key & 0x3fffffu;
+	uint n = uint(size.x * size.y);
+	int dir = idx >= n ? 1 : 0;
+	uint r = idx - uint(dir) * n;
+	ivec2 src = ivec2(int(r % uint(size.x)), int(r / uint(size.x)));
+	vec2 f = texelFetch(flow, ivec3(src, dir), 0).xy;
+	imageStore(fill0, p, vec4(dir == 0 ? f : -f, 1.0, 0.0));
+}

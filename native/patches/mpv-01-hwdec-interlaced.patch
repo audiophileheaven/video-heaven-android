@@ -1,0 +1,145 @@
+mpv 0.42.0, changed for the Audiophile Heaven Video Player (22 Dec 2026). Licence of this change: LGPL-2.1-or-later, like
+the file it changes.
+
+--hwdec-interlaced=no: H.264 with interlaced pictures goes to the software decoder, whose frames are marked, so that
+--deinterlace=auto takes its comb lines away. Android's MediaCodec returns such frames without a word about it.
+
+--- a/video/decode/vd_lavc.c
++++ b/video/decode/vd_lavc.c
+@@ -149,6 +149,7 @@
+     int hwdec_image_format;
+     int hwdec_extra_frames;
+     int hwdec_threads;
++    bool hwdec_interlaced;
+ };
+ 
+ const struct m_sub_options hwdec_conf = {
+@@ -166,6 +167,7 @@
+             {"no", INT_MAX}, {"yes", 1}), M_RANGE(1, INT_MAX),
+             .flags = UPDATE_HWDEC},
+         {"hwdec-threads", OPT_INT(hwdec_threads), M_RANGE(0, DBL_MAX)},
++        {"hwdec-interlaced", OPT_BOOL(hwdec_interlaced), .flags = UPDATE_HWDEC},
+         {"vd-lavc-software-fallback", OPT_REPLACED("hwdec-software-fallback")},
+         {0}
+     },
+@@ -176,6 +178,7 @@
+         .hwdec_codecs = "h264,vc1,hevc,vp8,vp9,av1,prores,prores_raw,ffv1,dpx,apv",
+         .hwdec_extra_frames = -1,
+         .hwdec_threads = 4,
++        .hwdec_interlaced = true,
+     },
+ };
+ 
+@@ -249,6 +252,11 @@
+ 
+     AVBufferRef *cached_hw_frames_ctx;
+ 
++    // For --hwdec-interlaced=no: reads the headers of H.264 pictures only.
++    AVCodecParserContext *field_parser;
++    AVCodecContext *field_avctx;
++    bool has_fields;
++
+     // --- The following fields are protected by dr_lock.
+     mp_mutex dr_lock;
+     bool dr_failed;
+@@ -535,6 +543,9 @@
+             MP_VERBOSE(vd, "Not trying to use hardware decoding: codec %s is not "
+                     "on whitelist.\n", codec);
+             break;
++        } else if (ctx->has_fields && !ctx->hwdec_opts->hwdec_interlaced) {
++            MP_VERBOSE(vd, "Not trying to use hardware decoding: interlaced\n");
++            break;
+         } else if (ctx->force_swdec) {
+             MP_VERBOSE(vd, "Not trying to use hardware decoding: disallowed\n");
+             break;
+@@ -1218,6 +1229,51 @@
+     }
+ }
+ 
++// Some hardware decoders (Android's MediaCodec) return a frame made of two
++// fields without telling so, and no deinterlacer can know that it is needed.
++// H.264 says it in its headers. With --hwdec-interlaced=no such a stream is
++// handed to the software decoder, whose frames are marked.
++static bool check_fields(struct mp_filter *vd, struct demux_packet *pkt)
++{
++    vd_ffmpeg_ctx *ctx = vd->priv;
++
++    if (!ctx->use_hwdec || ctx->hwdec_opts->hwdec_interlaced || !pkt ||
++        !pkt->len || strcmp(ctx->codec->codec, "h264") != 0)
++        return false;
++
++    if (!ctx->field_parser) {
++        ctx->field_parser = av_parser_init(AV_CODEC_ID_H264);
++        if (!ctx->field_parser)
++            return false;
++        ctx->field_parser->flags |= PARSER_FLAG_COMPLETE_FRAMES;
++    }
++    if (!ctx->field_avctx) {
++        ctx->field_avctx = avcodec_alloc_context3(NULL);
++        if (!ctx->field_avctx)
++            return false;
++        ctx->field_avctx->codec_type = AVMEDIA_TYPE_VIDEO;
++        ctx->field_avctx->codec_id = AV_CODEC_ID_H264;
++        mp_set_avctx_codec_headers(ctx->field_avctx, ctx->codec);
++    }
++
++    if (!ctx->has_fields) {
++        uint8_t *out = NULL;
++        int out_size = 0;
++        AVCodecParserContext *p = ctx->field_parser;
++        av_parser_parse2(p, ctx->field_avctx, &out, &out_size, pkt->buffer,
++                         pkt->len, AV_NOPTS_VALUE, AV_NOPTS_VALUE, 0);
++        ctx->has_fields =
++            p->picture_structure == AV_PICTURE_STRUCTURE_TOP_FIELD ||
++            p->picture_structure == AV_PICTURE_STRUCTURE_BOTTOM_FIELD ||
++            p->field_order == AV_FIELD_TT || p->field_order == AV_FIELD_BB ||
++            p->field_order == AV_FIELD_TB || p->field_order == AV_FIELD_BT;
++    }
++
++    // While probing, all packets sent so far are sent again to the next
++    // decoder. Later it can take over at a keyframe only.
++    return ctx->has_fields && (ctx->hw_probing || pkt->keyframe);
++}
++
+ static int send_packet(struct mp_filter *vd, struct demux_packet *pkt)
+ {
+     vd_ffmpeg_ctx *ctx = vd->priv;
+@@ -1246,6 +1302,12 @@
+     if (avctx->skip_frame == AVDISCARD_ALL)
+         return 0;
+ 
++    if (check_fields(vd, pkt)) {
++        MP_VERBOSE(vd, "Interlaced: leaving the hardware decoder.\n");
++        ctx->hwdec_failed = true;
++        return AVERROR(EAGAIN);
++    }
++
+     mp_set_av_packet(ctx->avpkt, pkt, &ctx->codec_timebase);
+ 
+     int ret = avcodec_send_packet(avctx, pkt ? ctx->avpkt : NULL);
+@@ -1484,6 +1546,9 @@
+ 
+     uninit_avctx(vd);
+ 
++    av_parser_close(ctx->field_parser);
++    avcodec_free_context(&ctx->field_avctx);
++
+     mp_mutex_destroy(&ctx->dr_lock);
+ }
+ 
+--- a/DOCS/man/options.rst
++++ b/DOCS/man/options.rst
+@@ -1917,6 +1917,13 @@
+         ``mpv --hwdec=vdpau --hwdec-codecs=h264,mpeg2video``
+             Enable vdpau decoding for h264 and mpeg2 only.
+ 
++``--hwdec-interlaced=<yes|no>``
++    Whether hardware decoding is used for H.264 streams with interlaced pictures
++    (default: yes). Some hardware decoders (Android's MediaCodec) do not mark
++    the frames they return, so that ``--deinterlace=auto`` has nothing to go by.
++    With ``no`` such streams are decoded in software. (Added in the Audiophile
++    Heaven Video Player's build of mpv.)
++
+ ``--hwdec-threads=<N>``
+     Number of threads used for hardware decoding (default: 4). This, as opposed
+     to vd-queue, enables frame and slice threading in libavcodec. It can help

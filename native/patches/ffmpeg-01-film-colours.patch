@@ -1,0 +1,158 @@
+FFmpeg 9.1, changed for the Audiophile Heaven Video Player (24 Dec 2026). Licence of this change: LGPL-2.1-or-later, like
+the files it changes.
+
+A film's colours through Android's own decoders (MediaCodec): what the film says is told to Android before it opens the
+decoder, and goes before what Android answers. Without it Android guesses by size, BT.2020 for anything 3840 wide, and an
+ordinary BT.709 film comes out too red wherever the decoder does not read the film's header. One line about it is logged.
+
+--- a/libavcodec/mediacodecdec.c
++++ b/libavcodec/mediacodecdec.c
+@@ -128,6 +128,21 @@
+ }
+ #endif
+ 
++#if CONFIG_H264_MEDIACODEC_DECODER || CONFIG_HEVC_MEDIACODEC_DECODER
++/* The picture's own header, where the file around it says nothing of the colours. */
++static void colours_from_vui(AVCodecContext *avctx, const H2645VUI *vui)
++{
++    if (vui->video_signal_type_present_flag && avctx->color_range == AVCOL_RANGE_UNSPECIFIED)
++        avctx->color_range = vui->video_full_range_flag ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG;
++    if (vui->colour_description_present_flag && avctx->colorspace == AVCOL_SPC_UNSPECIFIED &&
++        avctx->color_primaries == AVCOL_PRI_UNSPECIFIED && avctx->color_trc == AVCOL_TRC_UNSPECIFIED) {
++        avctx->colorspace      = vui->matrix_coeffs;
++        avctx->color_primaries = vui->colour_primaries;
++        avctx->color_trc       = vui->transfer_characteristics;
++    }
++}
++#endif
++
+ #if CONFIG_H264_MEDIACODEC_DECODER
+ static int h264_set_extradata(AVCodecContext *avctx, FFAMediaFormat *format)
+ {
+@@ -163,6 +178,7 @@
+         uint8_t *data = NULL;
+         int data_size = 0;
+ 
++        colours_from_vui(avctx, &sps->vui);
+         avctx->profile = ff_h264_get_profile(sps);
+         avctx->level = sps->level_idc;
+ 
+@@ -244,6 +260,7 @@
+         uint8_t *data;
+         int data_size;
+ 
++        colours_from_vui(avctx, &sps->vui.common);
+         avctx->profile = sps->ptl.general_ptl.profile_idc;
+         avctx->level   = sps->ptl.general_ptl.level_idc;
+ 
+@@ -307,6 +324,28 @@
+ }
+ #endif
+ 
++/* Tells Android the film's colours before it opens the decoder, as its own players do. It turns the decoder's YUV into
++ * RGB by them, and guesses by size what nobody has told: BT.2020 for anything 3840 wide. */
++static void set_colours(AVCodecContext *avctx, FFAMediaFormat *format)
++{
++    int range    = ff_AMediaFormatColorRange_from_AVColorRange(avctx->color_range);
++    int standard = ff_AMediaFormatColorStandard_from_AVColorSpace(avctx->colorspace);
++    int transfer = ff_AMediaFormatColorTransfer_from_AVColorTransfer(avctx->color_trc);
++
++    if (avctx->color_trc == AVCOL_TRC_BT709 || avctx->color_trc == AVCOL_TRC_BT2020_10 || avctx->color_trc == AVCOL_TRC_BT2020_12)
++        transfer = COLOR_TRANSFER_SDR_VIDEO;
++    if (avctx->colorspace == AVCOL_SPC_UNSPECIFIED)
++        standard = avctx->color_primaries == AVCOL_PRI_BT2020 ? COLOR_STANDARD_BT2020 :
++                   avctx->width >= 1280 || avctx->height > 576 ? COLOR_STANDARD_BT709 :
++                   avctx->height == 576 ? COLOR_STANDARD_BT601_PAL : COLOR_STANDARD_BT601_NTSC;
++    if (range)
++        ff_AMediaFormat_setInt32(format, "color-range", range);
++    if (standard)
++        ff_AMediaFormat_setInt32(format, "color-standard", standard);
++    if (transfer)
++        ff_AMediaFormat_setInt32(format, "color-transfer", transfer);
++}
++
+ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
+ {
+     int ret;
+@@ -436,6 +475,7 @@
+     if (avctx->codec_type == AVMEDIA_TYPE_VIDEO) {
+         ff_AMediaFormat_setInt32(format, "width", avctx->width);
+         ff_AMediaFormat_setInt32(format, "height", avctx->height);
++        set_colours(avctx, format);
+     } else {
+         ff_AMediaFormat_setInt32(format, "channel-count", avctx->ch_layout.nb_channels);
+         ff_AMediaFormat_setInt32(format, "sample-rate", avctx->sample_rate);
+--- a/libavcodec/mediacodecdec_common.c
++++ b/libavcodec/mediacodecdec_common.c
+@@ -28,6 +28,7 @@
+ #include "libavutil/hwcontext_mediacodec.h"
+ #include "libavutil/mem.h"
+ #include "libavutil/log.h"
++#include "libavutil/pixdesc.h"
+ #include "libavutil/pixfmt.h"
+ #include "libavutil/time.h"
+ #include "libavutil/timestamp.h"
+@@ -643,20 +644,33 @@
+         ff_set_sar(avctx, sar);
+     }
+ 
++    /* The film's own word goes first. Android does not tell colours its decoder has read from colours it has guessed
++     * by size, and for anything 3840 wide it guesses BT.2020: without PQ or HLG and without a word in the film that
++     * counts as no answer. */
+     AMEDIAFORMAT_GET_INT32(color_range, "color-range", 0);
+-    if (color_range)
++    if (color_range && s->film_range == AVCOL_RANGE_UNSPECIFIED)
+         avctx->color_range = ff_AMediaFormatColorRange_to_AVColorRange(color_range);
+ 
+     AMEDIAFORMAT_GET_INT32(color_standard, "color-standard", 0);
+-    if (color_standard) {
++    AMEDIAFORMAT_GET_INT32(color_transfer, "color-transfer", 0);
++    if (color_standard &&
++        s->film_space == AVCOL_SPC_UNSPECIFIED && s->film_primaries == AVCOL_PRI_UNSPECIFIED &&
++        (color_standard != COLOR_STANDARD_BT2020 ||
++         color_transfer == COLOR_TRANSFER_ST2084 || color_transfer == COLOR_TRANSFER_HLG)) {
+         avctx->colorspace = ff_AMediaFormatColorStandard_to_AVColorSpace(color_standard);
+         avctx->color_primaries = ff_AMediaFormatColorStandard_to_AVColorPrimaries(color_standard);
+     }
+ 
+-    AMEDIAFORMAT_GET_INT32(color_transfer, "color-transfer", 0);
+-    if (color_transfer)
++    if (color_transfer && s->film_trc == AVCOL_TRC_UNSPECIFIED)
+         avctx->color_trc = ff_AMediaFormatColorTransfer_to_AVColorTransfer(color_transfer);
+ 
++    /* (a warning only so that it is heard at the player's level: it goes on the app's page of numbers) */
++    av_log(avctx, AV_LOG_WARNING,
++        "colours: used %s, %s, %s, %s; Android said standard %d, transfer %d, range %d\n",
++        av_color_space_name(avctx->colorspace), av_color_primaries_name(avctx->color_primaries),
++        av_color_transfer_name(avctx->color_trc), av_color_range_name(avctx->color_range),
++        color_standard, color_transfer, color_range);
++
+     av_log(avctx, AV_LOG_INFO,
+         "Output crop parameters top=%d bottom=%d left=%d right=%d, "
+         "resulting dimensions width=%d height=%d\n",
+@@ -851,6 +865,10 @@
+     atomic_init(&s->hw_buffer_count, 0);
+     atomic_init(&s->serial, 1);
+     s->current_input_buffer = -1;
++    s->film_range     = avctx->color_range;
++    s->film_space     = avctx->colorspace;
++    s->film_primaries = avctx->color_primaries;
++    s->film_trc       = avctx->color_trc;
+ 
+     if (avctx->codec_type == AVMEDIA_TYPE_AUDIO)
+         ret = mediacodec_dec_get_audio_codec(avctx, s, mime, format);
+--- a/libavcodec/mediacodecdec_common.h
++++ b/libavcodec/mediacodecdec_common.h
+@@ -69,6 +69,12 @@
+     int display_width;
+     int display_height;
+ 
++    /* what the film says of its colours, as they were before Android had a say */
++    enum AVColorRange film_range;
++    enum AVColorSpace film_space;
++    enum AVColorPrimaries film_primaries;
++    enum AVColorTransferCharacteristic film_trc;
++
+     uint64_t output_buffer_count;
+     ssize_t current_input_buffer;
+ 

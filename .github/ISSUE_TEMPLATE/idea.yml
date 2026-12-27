@@ -1,0 +1,11 @@
+name: An idea
+description: Something the app could do, or do better
+labels: [idea]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like to do?
+      description: Tell us what you want to reach, not only the button. What do you do today instead?
+    validations:
+      required: true

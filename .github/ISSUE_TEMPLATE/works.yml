@@ -1,0 +1,23 @@
+name: It works here
+description: Tell us on which phone the app runs well, above all with smooth motion
+labels: [tried]
+body:
+  - type: input
+    id: phone
+    attributes:
+      label: Your phone and its Android
+    validations:
+      required: true
+  - type: dropdown
+    id: motion
+    attributes:
+      label: Smooth motion
+      description: "In a film: More, Motion"
+      options: ["Smooth at 120", "Smooth at 60", "It went back to as filmed", "Not offered on my phone", "I have not tried"]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you try?
+      description: Kinds of films, old television recordings, HDR, a USB DAC, how warm the phone got, anything that was not as good as the rest

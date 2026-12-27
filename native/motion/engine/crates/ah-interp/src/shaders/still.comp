@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Audiophile Heaven Video Player: the still mask, once per pair (Vision
+// Engine plan, fix 1). A texel is still (1) where the two frames agree in
+// every channel over its 3 x 3 neighbourhood: logos, burned-in text,
+// subtitles, a held drawing, a locked-off background. The compose shows
+// still pixels as they are, and never takes a warp sample from a still
+// pixel for a pixel that moves (that is how ghost copies of text appear
+// beside it: the background's motion carries it under the letters, and
+// the warp fetched the letters). Mask size: the output divided by `ms`.
+#version 450 core
+#include "dialect.glsl"
+layout(local_size_x = 16, local_size_y = 8) in;
+
+layout(binding = 0) uniform sampler2D src0;   // texelFetch, output size
+layout(binding = 1) uniform sampler2D src1;
+layout(binding = 2) uniform sampler2D gray0;  // the flow base luma of frame 0 (texelFetch, level 1)
+layout(FMT_STILL, binding = 0) writeonly uniform image2D still;
+// r: still near structure (about 10 px at 1080p: text, logos; never a flat
+//    backdrop, where a moving body's samples are right): samples landing
+//    there are not trusted for a pixel that moves;
+// g: still with structure in its own 3 x 3: shown as it is
+uniform int ms;              // output pixels per mask texel (1 or 2)
+uniform vec2 still_ramp;     // 8-bit levels: fully still below x, moving above y
+
+// each mask texel's block, read once: how still (every output pixel, all
+// channels) and its luma range in frame 0; the 3 x 3 tests read neighbours
+// from shared memory
+shared vec3 tile[10][18];  // (still, lo, hi), a one-texel halo round 16 x 8
+
+vec3 block(ivec2 q, ivec2 fsize)
+{
+	float d = 0.0, lo = 1.0, hi = 0.0;
+	for (int y = 0; y < ms; ++y) {
+		for (int x = 0; x < ms; ++x) {
+			ivec2 r = clamp(q * ms + ivec2(x, y), ivec2(0), fsize - 1);
+			vec3 a = texelFetch(src0, r, 0).rgb, e = abs(a - texelFetch(src1, r, 0).rgb);
+			d = max(d, max(e.r, max(e.g, e.b)));
+			float l = dot(a, vec3(0.299, 0.587, 0.114));
+			lo = min(lo, l);
+			hi = max(hi, l);
+		}
+	}
+	return vec3(1.0 - smoothstep(still_ramp.x, still_ramp.y, d * 255.0), lo, hi);
+}
+
+void main()
+{
+	ivec2 size = imageSize(still);
+	ivec2 fsize = textureSize(src0, 0);
+	ivec2 base = ivec2(gl_WorkGroupID.xy) * ivec2(16, 8) - 1;
+	for (uint i = gl_LocalInvocationIndex; i < 180u; i += 128u) {
+		ivec2 l = ivec2(int(i % 18u), int(i / 18u));
+		tile[l.y][l.x] = block(clamp(base + l, ivec2(0), size - 1), fsize);
+	}
+	barrier();
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	if (p.x >= size.x || p.y >= size.y) return;
+	ivec2 c0 = ivec2(gl_LocalInvocationID.xy) + 1;
+	float n[9];
+	float lo = 1.0, hi = 0.0;
+	for (int i = 0; i < 9; ++i) {
+		vec3 v = tile[c0.y + i / 3 - 1][c0.x + i % 3 - 1];
+		n[i] = v.x;
+		lo = min(lo, v.y);
+		hi = max(hi, v.z);
+	}
+	// still itself, and along some line through it (a thin stroke of text
+	// keeps its stillness; a lone pixel that happens to match in moving
+	// texture does not)
+	float line = max(max(min(n[3], n[5]), min(n[1], n[7])), max(min(n[0], n[8]), min(n[2], n[6])));
+	float s = n[4] * line;
+	// flat areas need no protection: there the warp is as good as the frames
+	float c = smoothstep(4.0, 12.0, (hi - lo) * 255.0);
+	// the wider structure: luma range over 3 x 3 texels of the flow base's
+	// half size (about 12 px at 1080p)
+	ivec2 gsize = textureSize(gray0, 1);
+	ivec2 g = ivec2((vec2(p) + 0.5) * float(ms) * vec2(gsize) / vec2(fsize));
+	float glo = 1.0, ghi = 0.0;
+	for (int y = -1; y <= 1; ++y) {
+		for (int x = -1; x <= 1; ++x) {
+			float v = texelFetch(gray0, clamp(g + ivec2(x, y), ivec2(0), gsize - 1), 1).x;
+			glo = min(glo, v);
+			ghi = max(ghi, v);
+		}
+	}
+	float cw = smoothstep(8.0, 24.0, (ghi - glo) * 255.0);
+	imageStore(still, p, vec4(s * cw, s * c, 0.0, 0.0));
+}

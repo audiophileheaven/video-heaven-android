@@ -1,0 +1,14 @@
+# name	version	use	url
+ffmpeg	9.1	on	https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+mpv	0.42.0	on	https://github.com/mpv-player/mpv/archive/refs/tags/v0.42.0.tar.gz
+libplacebo	7.387.0	on	git+https://code.videolan.org/videolan/libplacebo.git#v7.387.0
+libass	0.17.5	on	https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.xz
+dav1d	1.5.4	on	https://downloads.videolan.org/pub/videolan/dav1d/1.5.4/dav1d-1.5.4.tar.xz
+freetype	2.15.0	on	https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.xz
+fontconfig	2.18.4	on	git+https://gitlab.freedesktop.org/fontconfig/fontconfig.git#2.18.4
+fribidi	1.0.18	on	https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz
+harfbuzz	15.2.0	on	https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz
+libunibreak	8.0.1	on	https://github.com/adah1972/libunibreak/releases/download/libunibreak_8_0_1/libunibreak-8.0.1.tar.gz
+libxml2	2.15.4	on	https://download.gnome.org/sources/libxml2/2.15/libxml2-2.15.4.tar.xz
+mbedtls	3.6.8	off	https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2
+lua	5.2.4	off	https://www.lua.org/ftp/lua-5.2.4.tar.gz
