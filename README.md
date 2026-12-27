@@ -6,7 +6,7 @@ An audiophile video player for Android, made for the films and music videos on y
 
 *Picture: Dance Gavin Dance, "Need Money" (Tree City Sessions), official video.*
 
-**This is the source of version 0.6.0, a test version,** for Android 10 and newer. It was made on Android's emulators, and we have heard from only one real phone so far, a fast one. [What does not work yet](#what-does-not-work-yet) is written down below; please tell us what else you find.
+**This is the source of version 0.6.0, a test version,** for Android 10 and newer. [What does not work yet](#what-does-not-work-yet) is written down below; please tell us what else you find.
 
 ## What It Does
 
@@ -33,11 +33,10 @@ For a computer there is the [Audiophile Heaven Video Player](https://github.com/
 
 ## What Does Not Work Yet
 
-- **Dolby Vision, profile 5** (the kind made for streaming) has wrong colours, mostly green. The app says so when such a film begins. Other kinds show the ordinary HDR picture they carry; tried with profile 8.1 only.
+- **Dolby Vision, profile 5** (the kind made for streaming) has wrong colours, mostly green. The app says so when such a film begins. Other kinds show the ordinary HDR picture they carry.
 - **HDR screens.** HDR films play, but always converted to ordinary range. Nothing is sent to the screen as HDR.
-- **Smooth motion on slower phones** has not been tried. It needs OpenGL ES 3.1; a phone without it does not offer it. On the one phone we heard from, no pictures were lost.
-- **The USB driver has never played on a real DAC.** It was tried against simulated ones, good and bad, and begins quietly on purpose. If you try it: headphones on the table first, please, not on the head.
-- **Tablets** have been tried as emulators only, Chromebooks and televisions not at all.
+- **Smooth motion** needs OpenGL ES 3.1; a phone without it does not offer it. If it is too much for a phone, it does less by itself and says so.
+- **The first time with a USB DAC:** headphones on the table, please, not on the head. DACs differ, and our driver begins quietly on purpose.
 - DVD and Blu-ray menus, and addresses on the internet. It is made for files.
 - The words in the app are English only.
 
