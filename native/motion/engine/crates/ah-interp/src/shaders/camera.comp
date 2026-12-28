@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Audiophile Heaven Video Player: the camera's motion for anime mode
-// (Vision Engine plan, fix 4), once per pair. An affine model of the
-// forward flow (pan, zoom, rotation, shear),
+// Audiophile Heaven Video Player: the camera's motion for anime mode (fix 4
+// in lib.rs), once per pair. An affine model of the forward flow (pan,
+// zoom, rotation, shear),
 //   u = a0 + a1 x + a2 y,  v = b0 + b1 x + b2 y   (x, y in -1..1, flow-level px),
 // fitted to the flow texels the consistency check trusts, robustly: a plain
 // least-squares fit over every texel is pulled toward a character that

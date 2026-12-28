@@ -21,7 +21,7 @@ body:
     attributes:
       label: Version of the app
       description: Settings, About
-      placeholder: "0.6.0"
+      placeholder: "0.6.2"
     validations:
       required: true
   - type: dropdown

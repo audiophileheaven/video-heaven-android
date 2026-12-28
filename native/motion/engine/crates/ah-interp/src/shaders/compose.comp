@@ -210,14 +210,13 @@ void main()
 			o = mix(o, cm, follow * cw);
 		}
 		if (anime_move != 0) {
-			// Balanced (Strict takes away much of
-			// the smoothness): the characters' own motion too, drawn last so a figure
-			// that roughly follows the camera is not split between two warps.
-			// Only in tiles whose change the flow explains (the guard per
-			// tile: smooth, about 32 px at 1080p, so a figure moves or holds
-			// in one piece) and in pairs the frame's guard trusts; elsewhere
-			// the nearest drawing as in Strict. Where the two warped drawings
-			// disagree, their median with the blend, as Off does: holding
+			// Balanced (Strict costs much of the smoothness): the characters' own
+			// motion too, drawn last so a figure that roughly follows the camera is
+			// not split between two warps. Only in tiles whose change the flow
+			// explains (the guard per tile: smooth, about 32 px at 1080p, so a figure
+			// moves or holds in one piece) and in pairs the frame's guard trusts;
+			// elsewhere the nearest drawing as in Strict. Where the two warped
+			// drawings disagree, their median with the blend, as Off does: holding
 			// single pixels there tore lines apart (a fast hand)
 			float aw0 = (1.0 - t) * va, aw1 = t * vb;
 			vec4 mm = (aw0 + aw1 > 1e-3) ? (aw0 * a + aw1 * b) / (aw0 + aw1) : mix(a, b, t);
@@ -230,7 +229,7 @@ void main()
 			// them: the blend of their two real frames, unless something that
 			// really moves lands there (the same gate as Off's bit 8). The
 			// coarse flow would carry the moving character's vectors onto
-			// their edges (review of d22166c, M2)
+			// their edges
 			if ((overlay_on & 2) != 0) {
 				float kb = texture(still, uv * still_uv).y;
 				if ((overlay_on & 8) != 0) {

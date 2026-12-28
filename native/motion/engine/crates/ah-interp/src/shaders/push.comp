@@ -6,23 +6,17 @@
 #include "dialect.glsl"
 layout(local_size_x = 16, local_size_y = 8) in;
 
-layout(binding = 0) uniform sampler2D fill;  // linear, explicit level (the coarser one)
-#ifdef GL_ES
-layout(FMT_FILL, binding = 0) writeonly uniform image2D dst;  // this level; read as a texture
-#define FINE(p) texelFetch(fill, p, coarse_level - 1)
-#else
-layout(FMT_FILL, binding = 0) uniform image2D dst;  // this level, read-write
-#define FINE(p) imageLoad(dst, p)
-#endif
-uniform int coarse_level;
+layout(binding = 0) uniform sampler2D coarser;  // the coarser level, filled (linear)
+layout(binding = 1) uniform sampler2D pulled;  // this level, as it was pulled (texelFetch)
+layout(FMT_FILL, binding = 0) writeonly uniform image2D dst;  // this level, filled
 
 void main()
 {
 	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
 	ivec2 size = imageSize(dst);
 	if (p.x >= size.x || p.y >= size.y) return;
-	vec4 fine = FINE(p);
-	if (fine.z >= 1.0) return;
-	vec4 coarse = textureLod(fill, (vec2(p) + 0.5) / vec2(size), float(coarse_level));
+	vec4 fine = texelFetch(pulled, p, 0);
+	if (fine.z >= 1.0) { imageStore(dst, p, fine); return; }
+	vec4 coarse = textureLod(coarser, (vec2(p) + 0.5) / vec2(size), 0.0);
 	imageStore(dst, p, vec4(fine.xy * fine.z + coarse.xy * (1.0 - fine.z), 1.0, 0.0));
 }

@@ -59,7 +59,10 @@ class Pace(private val settle: Long = SETTLE, private val wide: Long = SPAN) {
         const val SETTLE = 3_000L
         const val SPAN = 4_000L
 
-        fun kind(s: CoreState): Kind? = s.video?.takeIf { it.codec.isNotEmpty() }?.let { Kind(if (it.codec == "Dolby Vision") "HEVC" else it.codec, maxOf(it.width, it.height) / 1000, if (it.fps <= 0) null else it.fps > 40, it.hdr) }
+        fun kind(s: CoreState): Kind? = s.video?.takeIf { it.codec.isNotEmpty() }?.let {
+            // (made for Dolby Vision alone it is decoded without the phone's chip: what it costs says nothing about other films, and the other way round)
+            Kind(if (it.dolby > 0) "Dolby Vision ${it.dolby}" else if (it.codec == "Dolby Vision") "HEVC" else it.codec, maxOf(it.width, it.height) / 1000, if (it.fps <= 0) null else it.fps > 40, if (it.dolby > 0) Hdr.PQ else it.hdr)
+        }
     }
 }
 
@@ -107,6 +110,8 @@ class Glazed {
 /** Files that weigh alike. What was too heavy once is not tried again with the next one. [fast] is null while nobody knows. */
 data class Kind(val codec: String, val size: Int, val fast: Boolean?, val hdr: Hdr) {
     fun like(o: Kind) = codec == o.codec && size == o.size && hdr == o.hdr && (fast == null || o.fast == null || fast == o.fast)
+    /** A film of the other kind asks the graphics chip for no more than one of this. */
+    fun covers(o: Kind) = o.size <= size && (o.fast != true || fast == true) && (o.hdr == Hdr.NONE || o.hdr == hdr)
 }
 
 /** A [Kind] and a number as one word, to be kept until the app is opened again; back: null for what is none. */

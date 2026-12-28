@@ -54,10 +54,12 @@ data class Chosen(
     val tooMuch: Set<String> = emptySet(),
     /** Pictures a second that smooth motion makes, 0: none. [Ease] says how many are made now. */
     val motion: Int = 0,
-    /** What was too much motion for this phone ([Ease.kept]). */
-    val tooFast: Set<String> = emptySet(),
+    /** What was too much motion for this phone ([Ease.kept]). (Until 0.6.1 "tooFast", from a verdict that was too quick: never read again.) */
+    val tooSlow: Set<String> = emptySet(),
     /** Where smooth motion ran well enough, and where the graphics driver refused it or the app ended over it: this version of the app on this version of the system ([Player.HERE]). */
     val motionRan: String = "",
+    /** What the look at the engine said ([com.audiophileheaven.video.gl.Motion.looked]), and for which versions of app and system: once for each. */
+    val motionLooked: String = "",
     val noMotion: String = "",
     /** Interlaced videos are found and shown without comb lines. False: nothing is looked at, but for a video where it was chosen. */
     val combLines: Boolean = true,
@@ -83,7 +85,7 @@ class Settings(context: Context) {
             putString("decoder", c.decoder.name); putBoolean("card", c.card); putBoolean("remaining", c.remaining)
             putStringSet("trees", c.trees); putBoolean("asked", c.asked); putString("engine", c.engine.name); putBoolean("ownDriver", c.ownDriver)
             putBoolean("ownTold", c.ownTold); putInt("safeDb", c.safeDb); putString("clarity", c.clarity.name); putStringSet("drawnBefore", c.drawnBefore); putStringSet("tooMuch", c.tooMuch)
-            putInt("motion", c.motion); putStringSet("tooFast", c.tooFast); putString("motionRan", c.motionRan); putString("noMotion", c.noMotion); putStringSet("tooWoven", c.tooWoven); putBoolean("combLines", c.combLines)
+            putInt("motion", c.motion); putStringSet("tooSlow", c.tooSlow); remove("tooFast"); putString("motionRan", c.motionRan); putString("motionLooked", c.motionLooked); putString("noMotion", c.noMotion); putStringSet("tooWoven", c.tooWoven); putBoolean("combLines", c.combLines)
         }.apply()
     }
 
@@ -98,7 +100,7 @@ class Settings(context: Context) {
             p.getStringSet("trees", d.trees)!!.toSet(), p.getBoolean("asked", d.asked), pick("engine", d.engine), p.getBoolean("ownDriver", d.ownDriver),
             p.getBoolean("ownTold", d.ownTold), p.getInt("safeDb", d.safeDb).coerceIn(Loud.SAFE_MIN, Loud.SAFE_MAX), pick("clarity", d.clarity),
             p.getStringSet("drawnBefore", d.drawnBefore)!!.toSet(), p.getStringSet("tooMuch", d.tooMuch)!!.toSet(),
-            p.getInt("motion", d.motion).takeIf { it in Ease.CHOICES } ?: 0, p.getStringSet("tooFast", d.tooFast)!!.toSet(), p.getString("motionRan", d.motionRan)!!, p.getString("noMotion", d.noMotion)!!, p.getBoolean("combLines", d.combLines), p.getStringSet("tooWoven", d.tooWoven)!!.toSet(),
+            p.getInt("motion", d.motion).takeIf { it in Ease.CHOICES } ?: 0, p.getStringSet("tooSlow", d.tooSlow)!!.toSet(), p.getString("motionRan", d.motionRan)!!, p.getString("motionLooked", d.motionLooked)!!, p.getString("noMotion", d.noMotion)!!, p.getBoolean("combLines", d.combLines), p.getStringSet("tooWoven", d.tooWoven)!!.toSet(),
         )
     }
 }

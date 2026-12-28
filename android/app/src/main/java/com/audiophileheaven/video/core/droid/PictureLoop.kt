@@ -489,12 +489,13 @@ class PictureLoop(private val host: Host, private val index: Int, private val fo
                 else -> Hdr.NONE
             }
             val combed = f.containsKey("csd-0") && Fields.of(f.getString(MediaFormat.KEY_MIME).orEmpty(), f.getByteBuffer("csd-0")!!.duplicate().let { b -> b.rewind(); ByteArray(b.remaining()).also(b::get) })
+            val alone = f.getString(MediaFormat.KEY_MIME) == "video/dolby-vision" && f.int(MediaFormat.KEY_PROFILE, 0) == android.media.MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheStn
             return VideoInfo(
                 Names.codec(f.getString(MediaFormat.KEY_MIME).orEmpty()), w, h, a, if (fps > 0) fps else f.int(MediaFormat.KEY_FRAME_RATE, 0).toFloat(),
                 hdr, d?.name.orEmpty(), d?.hardware ?: false, note.ifEmpty { if (combed) Fields.SOFTENED else "" }, combed,
+                dolby = if (alone) 5 else 0,
                 // (a phone's own Dolby Vision decoder is asked for ordinary colours; any other decoder does not know Dolby's numbers)
-                wrongColours = f.getString(MediaFormat.KEY_MIME) == "video/dolby-vision" && d != null && d.mime != "video/dolby-vision" &&
-                    f.int(MediaFormat.KEY_PROFILE, 0) == android.media.MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheStn,
+                wrongColours = alone && d != null && d.mime != "video/dolby-vision",
             )
         }
     }

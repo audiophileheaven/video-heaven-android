@@ -133,7 +133,7 @@ class PlayerState(private val player: Player) {
         progress = 0f
         clock = 0
         // (said of the film before, it would be wrong of this one)
-        if ((pill as? Pill.Words)?.text == Player.WRONG_COLOURS) pill = null
+        if ((pill as? Pill.Words)?.text in Player.OF_THE_FILM) pill = null
         letGo()
     }
 

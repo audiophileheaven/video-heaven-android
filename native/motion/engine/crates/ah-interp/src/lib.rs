@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Our own GPU motion interpolation (docs/research/2026-12-03-own-interpolation-engine.md).
+//! Our own GPU motion interpolation.
 //!
 //! OpenGL 4.5 compute through glow, on whatever context the caller has
 //! current (the player's, or the benchmark's headless EGL one). The split
@@ -52,14 +52,16 @@ pub struct Params {
     pub splat_footprint: i32,
     pub cut_threshold: f32,
     /// Soft cut: cut score, share of inconsistent flow pixels and warp
-    /// residual ratio all at or above these (calibrated on 15 test
-    /// windows, 2026-12-03: 4 pairs, each one better held).
+    /// residual ratio all at or above these (calibrated on 15 test windows,
+    /// 2026-12-03: 4 pairs, each one better held).
     pub soft_cut: [f32; 3],
     /// Repeated frame: mean luma difference at the flow base below this
     /// (8-bit levels) ...
     pub repeat_mean: f32,
     /// ... and every 16 x 16 block's mean difference below this.
     pub repeat_block: f32,
+    /// Blocks of 8 x 8 for it, not 16 x 16 (a flow base of half the size).
+    pub small_blocks: bool,
     /// Variational refinement only on levels <= this one.
     pub vr_max: u32,
     /// The refinement at all. Off here keeps its textures, so that it can be
@@ -85,9 +87,9 @@ pub struct Params {
     /// The ring's texture format: RGBA16F (the benchmark's uploads) or
     /// RGB10_A2 (the player: half the memory; mpv dithers to 10 bits).
     pub frame_format: u32,
-    /// Fix 1 (docs/VISION-ENGINE-PLAN.md): pixels both frames agree on are
-    /// shown as they are, and a warp sample landing on one for a pixel that
-    /// moves is not trusted (ghost copies of text beside it).
+    /// Fix 1: pixels both frames agree on are shown as they are, and a warp
+    /// sample landing on one for a pixel that moves is not trusted (ghost
+    /// copies of text beside it).
     pub overlay: bool,
     /// The still mask's ramp, 8-bit levels: fully still at or below the
     /// first, moving from the second (over each texel's 3 x 3 neighbourhood).
@@ -116,14 +118,13 @@ pub struct Params {
     /// Fix 3 only at motion boundaries: the nearest vectors' spread at
     /// mid-phase (output px) from which, and to which fully ([0, _] = everywhere).
     pub edges_gate: [f32; 2],
-    /// Fix 4, anime mode (a setting, off by default): only what follows
-    /// the camera (an affine model of the flow, fitted per pair) moves
-    /// between two drawings; everything else shows the nearest drawing.
+    /// Fix 4, anime mode (a setting, off by default): only what follows the
+    /// camera (an affine model of the flow, fitted per pair) moves between two
+    /// drawings; everything else shows the nearest drawing.
     pub anime: bool,
-    /// Anime mode, Balanced (since 19 Dec):
-    /// the characters' own motion is drawn too, in the tiles whose
-    /// change the flow explains (the guard per tile, fix 2's map) and pairs
-    /// the frame's guard trusts; the rest keeps its nearest drawing.
+    /// Anime mode, Balanced: the characters' own motion is drawn too, in the
+    /// tiles whose change the flow explains (the guard per tile, fix 2's map)
+    /// and pairs the frame's guard trusts; the rest keeps its nearest drawing.
     pub anime_move: bool,
     /// Follows the camera fully below this deviation of the local flow from
     /// the model, holds its drawing above the second (flow-level px).
@@ -150,7 +151,7 @@ impl Params {
     pub fn high(out_w: i32, out_h: i32) -> Self {
         Self::with_flow_width(out_w, out_h, 1920)
     }
-    /// For a phone's chip (measured 23 Dec 2026, crates/ah-interp/ES.md): the luma and
+    /// For a phone's chip (measured in December 2026): the luma and
     /// the flow 480 wide (270 for a film on its side), three steps of the search, a short
     /// refinement on the coarser levels only. About a sixth of the desktop's work for
     /// a pair; keeps 91 % of what the desktop's engine gains over blending.
@@ -165,6 +166,7 @@ impl Params {
             fill_depth: 4,
             // (the smaller luma evens out: told on 540 pairs, none missed)
             repeat_block: 2.1,
+            small_blocks: true,
             ..Self::with_flow_width(out_w, out_h, fw)
         }
     }
@@ -199,13 +201,14 @@ impl Params {
             soft_cut: [0.8, 0.85, 0.7],
             repeat_mean: 0.3,
             repeat_block: 2.5,
+            small_blocks: false,
             vr_max: 99,
             refine: true,
-            // D27 (anime big jumps): the engine beats the blend while the warp
-            // explains most of the change (residual ratio up to about 0.3)
-            // and loses from about 0.4 on, so the blend takes over between
-            // 0.30 and 0.40, once the frames differ by 8-16 levels on
-            // average (fitted on 255 held-out pairs of 19 clips, 2026-12-03)
+            // Anime's big jumps: the engine beats the blend while the warp
+            // explains most of the change (residual ratio up to about 0.3) and
+            // loses from about 0.4 on, so the blend takes over between 0.30 and
+            // 0.40, once the frames differ by 8-16 levels on average (fitted on
+            // 255 held-out pairs of 19 clips, 2026-12-03)
             fallback_lo: 0.30,
             fallback_hi: 0.40,
             dif_lo: 8.0,
@@ -215,12 +218,12 @@ impl Params {
             mismatch_lo: 0.04,
             mismatch_hi: 0.12,
             frame_format: glow::RGBA16F,
-            // measured 18 Dec (docs/VISION-ENGINE-PLAN.md, step 1)
+            // measured values
             overlay: true,
             still_lo: 4.0,
             still_hi: 10.0,
-            // Build A review (18 Dec): keep, gated by moving content (2 | 8);
-            // the sample distrust (1, 4, 16) harmed live footage per pixel
+            // keep, gated by moving content (2 | 8); the sample distrust (1, 4,
+            // 16) harmed live footage per pixel
             overlay_bits: 10,
             keep_gate: [0.25, 2.0],
             tile_guard: false,
@@ -523,8 +526,8 @@ impl Programs {
 /// The pair's programs on their way. Compiling them takes the driver 0.3 s on
 /// a fast computer and several seconds on a slow one, the first time (later it
 /// has them in its store): so it is done beside the film, not before its first
-/// picture (22 Dec 2026: the window stood still for 0.3 to 10 s at the very
-/// first start, for an engine that was off).
+/// picture (the window stood still for 0.3 to 10 s at the very first start, for
+/// an engine that was off).
 pub struct Warming {
     /// The driver compiles on threads of its own and says when it is done.
     beside: bool,
@@ -620,7 +623,7 @@ fn drawn(es: Option<u32>, name: &str) -> bool {
 }
 
 /// Every shader as a driver of that kind gets it: name, kind for a checker
-/// ("comp", "frag", "vert"), text (tools/es/check.sh).
+/// ("comp", "frag", "vert"), text.
 pub fn sources(es: Option<u32>) -> Vec<(&'static str, &'static str, String)> {
     let player = with_define(include_str!("shaders/compose.comp"), "PLAYER");
     let mut v = Vec::new();
@@ -721,6 +724,9 @@ struct VrTex {
     g: glow::Texture,
     eq: glow::Texture,
     b: glow::Texture,
+    /// ES changes nothing in place: the second half of `diff`, and the
+    /// densified flow the refinement starts from.
+    es: Option<(glow::Texture, glow::Texture)>,
 }
 
 struct Level {
@@ -794,7 +800,7 @@ fn tile_count(flw: i32, flh: i32) -> (i32, i32) {
 }
 
 /// Output pixels per still-mask texel, from the output's area: 1 up to
-/// about 1.5 x 1080p, 2 up to about 6 x (4K), 3 beyond (Build A review).
+/// about 1.5 x 1080p, 2 up to about 6 x (4K), 3 beyond.
 pub fn still_scale(out_w: i32, out_h: i32) -> i32 {
     let a = out_w as f64 * out_h as f64 / (1920.0 * 1080.0);
     if a <= 1.5 { 1 } else if a <= 6.0 { 2 } else { 3 }
@@ -805,6 +811,12 @@ pub fn still_size(out_w: i32, out_h: i32) -> (i32, i32) {
     let ms = still_scale(out_w, out_h);
     (((out_w + ms - 1) / ms).max(1), ((out_h + ms - 1) / ms).max(1))
 }
+
+/// A level of the filling pyramid, the finest first: as it was pulled from the finer one (the finest: as the
+/// splat left it), and filled from the coarser one. The coarsest is filled as it was pulled: one texture, twice.
+/// Each a texture of its own. As levels of one texture, one read while another is written (which the rules
+/// allow), the whole flow was gone on a phone (Adreno 750, driver 0762.48.1), without an error.
+type FillLevel = (glow::Texture, glow::Texture);
 
 pub struct Engine {
     pub p: Params,
@@ -825,12 +837,11 @@ pub struct Engine {
     levels: Vec<Level>,
     pub frames: Vec<FrameSlot>,
     /// Each result's tile map was computed for the pair it holds (Balanced
-    /// draws only from those; review of d22166c, M1: a switch mid-play read
-    /// maps never computed, or left from an older pair).
+    /// draws only from those; a switch mid-play read maps never computed, or
+    /// left from an older pair).
     tiles_ok: [bool; RESULTS],
     results: Vec<PairResult>,
-    fill: glow::Texture,
-    fill_levels: i32,
+    fill: Vec<FillLevel>,
     splat: glow::Texture,
     empty_array: glow::Texture,
     // the pair being computed
@@ -858,8 +869,7 @@ struct Drawing {
 struct Flow {
     levels: Vec<Level>,
     results: Vec<PairResult>,
-    fill: glow::Texture,
-    fill_levels: i32,
+    fill: Vec<FillLevel>,
     splat: glow::Texture,
 }
 
@@ -872,8 +882,7 @@ struct Sized_ {
     levels: Vec<Level>,
     frames: Vec<FrameSlot>,
     results: Vec<PairResult>,
-    fill: glow::Texture,
-    fill_levels: i32,
+    fill: Vec<FillLevel>,
     splat: glow::Texture,
     empty_array: glow::Texture,
 }
@@ -908,6 +917,14 @@ pub struct Out8 {
     /// Skip the flow entirely (a still, a cut being held, no pair yet):
     /// the plain blend at `t_os` (0 = the older frame exactly).
     pub plain: bool,
+}
+
+/// ES, before textures are deleted: what still draws into them goes to the chip
+/// first (some drivers go on drawing into freed memory; ANGLE flushes here for the same reason).
+unsafe fn sent(gl: &glow::Context) {
+    if gl.version().is_embedded {
+        unsafe { gl.flush() };
+    }
 }
 
 /// Where the player's picture goes.
@@ -1009,7 +1026,6 @@ impl Engine {
                 frames: z.frames,
                 results: z.results,
                 fill: z.fill,
-                fill_levels: z.fill_levels,
                 splat: z.splat,
                 empty_array: z.empty_array,
                 s0: 0,
@@ -1082,7 +1098,6 @@ impl Engine {
             self.results = z.results;
             self.tiles_ok = [false; RESULTS];
             self.fill = z.fill;
-            self.fill_levels = z.fill_levels;
             self.splat = z.splat;
             self.empty_array = z.empty_array;
             self.state_override = None;
@@ -1135,7 +1150,6 @@ impl Engine {
             self.results = z.results;
             self.tiles_ok = [false; RESULTS];
             self.fill = z.fill;
-            self.fill_levels = z.fill_levels;
             self.splat = z.splat;
             self.empty_array = z.empty_array;
             self.state_override = None;
@@ -1185,7 +1199,6 @@ impl Engine {
                 frames,
                 results: fl.results,
                 fill: fl.fill,
-                fill_levels: fl.fill_levels,
                 splat: fl.splat,
                 empty_array,
             })
@@ -1196,12 +1209,11 @@ impl Engine {
     /// a 1 x 1 fill and splat.
     unsafe fn no_flow(gl: &glow::Context) -> Flow {
         unsafe {
-            let f = formats(gl);
+            let fill = tex2d(gl, formats(gl).fill, 1, 1, 1);
             Flow {
                 levels: Vec::new(),
                 results: Vec::new(),
-                fill: tex2d(gl, f.fill, 1, 1, 1),
-                fill_levels: 1,
+                fill: vec![(fill, fill)],
                 splat: tex2d(gl, glow::R32UI, 1, 1, 1),
             }
         }
@@ -1232,6 +1244,7 @@ impl Engine {
                         g: tex_array(gl, glow::R32F, w, h),
                         eq: tex_array(gl, glow::RGBA32F, w, h),
                         b: tex_array(gl, f.vr2, w, h),
+                        es: gl.version().is_embedded.then(|| (tex_array(gl, f.vr2, w, h), tex_array(gl, f.flow, w, h))),
                     })
                 } else {
                     None
@@ -1267,9 +1280,15 @@ impl Engine {
                 });
             }
             let fill_levels = mip_count(flw, flh).min(p.fill_depth + 1).max(1);
-            let fill = tex2d(gl, f.fill, flw, flh, fill_levels);
+            let fill = (0..fill_levels)
+                .map(|k| {
+                    let one = || tex2d(gl, f.fill, (flw >> k).max(1), (flh >> k).max(1), 1);
+                    let pulled = one();
+                    (pulled, if k == fill_levels - 1 { pulled } else { one() })
+                })
+                .collect();
             let splat = tex2d(gl, glow::R32UI, flw, flh, 1);
-            Ok(Flow { levels, results, fill, fill_levels, splat })
+            Ok(Flow { levels, results, fill, splat })
         }
     }
 
@@ -1295,9 +1314,9 @@ impl Engine {
             let old = std::mem::replace(&mut self.levels, fl.levels);
             self.results = fl.results;
             self.tiles_ok = [false; RESULTS];
-            gl.delete_texture(std::mem::replace(&mut self.fill, fl.fill));
+            self.delete_fill(gl);
+            self.fill = fl.fill;
             gl.delete_texture(std::mem::replace(&mut self.splat, fl.splat));
-            self.fill_levels = fl.fill_levels;
             debug_assert!(old.is_empty());
             if oom {
                 self.release_flow(gl);
@@ -1318,13 +1337,24 @@ impl Engine {
             self.free_flow(gl);
             let fl = Self::no_flow(gl);
             self.fill = fl.fill;
-            self.fill_levels = 1;
             self.splat = fl.splat;
+        }
+    }
+
+    unsafe fn delete_fill(&mut self, gl: &glow::Context) {
+        for (pulled, filled) in self.fill.drain(..) {
+            unsafe {
+                gl.delete_texture(pulled);
+                if filled != pulled {
+                    gl.delete_texture(filled);
+                }
+            }
         }
     }
 
     unsafe fn free_flow(&mut self, gl: &glow::Context) {
         unsafe {
+            sent(gl);
             for l in self.levels.drain(..) {
                 gl.delete_texture(l.grad);
                 gl.delete_texture(l.patch);
@@ -1332,7 +1362,7 @@ impl Engine {
                     gl.delete_texture(t);
                 }
                 if let Some(v) = l.vr {
-                    for t in [v.i, v.it, v.ixy, v.beta0, v.diff, v.g, v.eq, v.b] {
+                    for t in [v.i, v.it, v.ixy, v.beta0, v.diff, v.g, v.eq, v.b].into_iter().chain(v.es.into_iter().flat_map(|(a, b)| [a, b])) {
                         gl.delete_texture(t);
                     }
                 }
@@ -1347,7 +1377,7 @@ impl Engine {
                 gl.delete_buffer(r.cam_part);
                 gl.delete_buffer(r.cam);
             }
-            gl.delete_texture(self.fill);
+            self.delete_fill(gl);
             gl.delete_texture(self.splat);
         }
     }
@@ -1391,6 +1421,7 @@ impl Engine {
 
     unsafe fn free_slot(gl: &glow::Context, f: FrameSlot) {
         unsafe {
+            sent(gl);
             gl.delete_framebuffer(f.fbo);
             if let Some(b) = f.gray_fbo {
                 gl.delete_framebuffer(b);
@@ -1476,14 +1507,18 @@ impl Engine {
             }
             if l >= p.finest && l >= p.vr_from && l <= p.vr_max {
                 // i, it, beta0, g (R32F) + ixy, diff, b (RG32F) + eq (RGBA32F)
-                b += a * (4 * 4 + 3 * 8 + 16);
+                b += a * (4 * 4 + 3 * 8 + 16) + if self.es.is_some() { a * (3 * 8 + 16 + 8) } else { 0 };
             }
         }
         let f = px((fw >> p.finest).max(1), (fh >> p.finest).max(1));
         let (sw, sh) = still_size(self.out_w, self.out_h);
         let still = sw as u64 * sh as u64;
         b += RESULTS as u64 * (f * 2 * 8 + f * 2 * 2 + still * 2);
-        b += f * 16 * 4 / 3 + f * 4;
+        // the filling pyramid, pulled and filled, and the splat
+        let texel = if self.es.is_some() { 8 } else { 16 };
+        b += 2 * f * texel * 4 / 3 + f * 4;
+        // (ES: visibility in four channels; a flow is 8 bytes a texel in both)
+        b += if self.es.is_some() { f * 8 } else { 0 };
         b += RESULTS as u64 * (cam_part_bytes(f_w(self), f_h(self)) as u64 + 64);
         b
     }
@@ -1580,15 +1615,15 @@ impl Engine {
         }
     }
 
-    /// What it changes in place (INPLACE): in ES written as an image and read
-    /// as a texture.
-    unsafe fn in_place(&self, gl: &glow::Context, img: u32, tex: u32, t: glow::Texture, fmt: u32) {
+    /// What it changes in place (INPLACE): in ES read from one texture and
+    /// written to another; the desktop has them the same.
+    unsafe fn in_place(&self, gl: &glow::Context, img: u32, tex: u32, from: glow::Texture, to: glow::Texture, fmt: u32) {
         unsafe {
             if self.es.is_some() {
-                self.bind(gl, tex, glow::TEXTURE_2D_ARRAY, t, self.s_nearest);
-                self.img(gl, img, t, 0, true, glow::WRITE_ONLY, fmt);
+                self.bind(gl, tex, glow::TEXTURE_2D_ARRAY, from, self.s_nearest);
+                self.img(gl, img, to, 0, true, glow::WRITE_ONLY, fmt);
             } else {
-                self.img(gl, img, t, 0, true, glow::READ_WRITE, fmt);
+                self.img(gl, img, to, 0, true, glow::READ_WRITE, fmt);
             }
         }
     }
@@ -1751,12 +1786,32 @@ impl Engine {
         v
     }
 
+    /// Drawn on OpenGL ES (the phone).
+    pub fn on_es(&self) -> bool {
+        self.es.is_some()
+    }
+
     pub(crate) fn fill_texture(&self) -> glow::Texture {
-        self.fill
+        self.fill[0].0
+    }
+
+    /// The flow at t with its holes filled: what the last pass reads.
+    fn filled(&self) -> glow::Texture {
+        self.fill[0].1
     }
 
     pub fn output_steps(&self) -> [OutStep; 4] {
         [OutStep::Splat, OutStep::Resolve, OutStep::Fill, OutStep::Compose]
+    }
+
+    /// Where a level's flow goes before the refinement: its own place, or in ES
+    /// a texture beside it (the refined one is then written to its place).
+    fn dense_flow(&self, l: u32) -> glow::Texture {
+        let refined = self.p.refine && l >= self.p.vr_from && l <= self.p.vr_max;
+        match self.levels[l as usize].vr.as_ref().and_then(|v| v.es) {
+            Some((_, dense)) if refined => dense,
+            _ => self.level_flow(l),
+        }
     }
 
     fn level_flow(&self, l: u32) -> glow::Texture {
@@ -1773,8 +1828,9 @@ impl Engine {
                 Step::Stats => {
                     let pr = self.pair().stats;
                     gl.use_program(Some(pr));
-                    self.bind(gl, 0, glow::TEXTURE_2D, g0, self.s_nearest);
-                    self.bind(gl, 1, glow::TEXTURE_2D, g1, self.s_nearest);
+                    // (texelFetch of a smaller level is undefined with a sampler that knows no levels)
+                    self.bind(gl, 0, glow::TEXTURE_2D, g0, self.s_linear_mip);
+                    self.bind(gl, 1, glow::TEXTURE_2D, g1, self.s_linear_mip);
                     gl.bind_buffer_base(glow::SHADER_STORAGE_BUFFER, 0, Some(st));
                     Self::u1i(gl, pr, "level", self.stats_level);
                     let w = (self.p.flow_w >> self.stats_level).max(1);
@@ -1782,15 +1838,16 @@ impl Engine {
                     Self::dispatch(gl, w, h, 1, 16, 16);
                     let pr = self.pair().repeat;
                     gl.use_program(Some(pr));
-                    Self::u1i(gl, pr, "small_blocks", (self.p.flow_w.max(self.p.flow_h) <= 640) as i32);
+                    Self::u1i(gl, pr, "small_blocks", self.p.small_blocks as i32);
                     Self::dispatch(gl, self.p.flow_w, self.p.flow_h, 1, 16, 16);
                 }
                 Step::Sobel(l) => {
                     let lv = &self.levels[l as usize];
                     let pr = self.pair().sobel;
                     gl.use_program(Some(pr));
-                    self.bind(gl, 0, glow::TEXTURE_2D, g0, self.s_nearest);
-                    self.bind(gl, 1, glow::TEXTURE_2D, g1, self.s_nearest);
+                    // (a sampler with levels, as for Stats)
+                    self.bind(gl, 0, glow::TEXTURE_2D, g0, self.s_linear_mip);
+                    self.bind(gl, 1, glow::TEXTURE_2D, g1, self.s_linear_mip);
                     self.img(gl, 0, lv.grad, 0, true, glow::WRITE_ONLY, glow::R32UI);
                     Self::u1i(gl, pr, "level", l as i32);
                     Self::dispatch(gl, lv.w, lv.h, 2, 16, 8);
@@ -1829,7 +1886,7 @@ impl Engine {
                     self.bind(gl, 0, glow::TEXTURE_2D, g0, self.s_linear_mip);
                     self.bind(gl, 1, glow::TEXTURE_2D, g1, self.s_linear_mip);
                     self.bind(gl, 2, glow::TEXTURE_2D_ARRAY, lv.patch, self.s_nearest);
-                    self.img(gl, 0, self.level_flow(l), 0, true, glow::WRITE_ONLY, f.flow);
+                    self.img(gl, 0, self.dense_flow(l), 0, true, glow::WRITE_ONLY, f.flow);
                     Self::u1i(gl, pr, "level", l as i32);
                     let ps = self.p.patch_size as f32;
                     Self::u2f(gl, pr, "patch_size_norm", ps / lv.w as f32, ps / lv.h as f32);
@@ -1844,7 +1901,7 @@ impl Engine {
                     gl.use_program(Some(pr));
                     self.bind(gl, 0, glow::TEXTURE_2D, g0, self.s_linear_mip);
                     self.bind(gl, 1, glow::TEXTURE_2D, g1, self.s_linear_mip);
-                    self.reads(gl, 0, 2, self.level_flow(l), f.flow);
+                    self.reads(gl, 0, 2, self.dense_flow(l), f.flow);
                     self.img(gl, 1, vr.i, 0, true, glow::WRITE_ONLY, glow::R32F);
                     self.img(gl, 2, vr.it, 0, true, glow::WRITE_ONLY, glow::R32F);
                     self.img(gl, 3, vr.diff, 0, true, glow::WRITE_ONLY, f.vr2);
@@ -1860,7 +1917,7 @@ impl Engine {
                 Step::VrSys(l, _) => {
                     let lv = &self.levels[l as usize];
                     let vr = lv.vr.as_ref().unwrap();
-                    let flow = self.level_flow(l);
+                    let flow = self.dense_flow(l);
                     let pr = self.pair().diffusivity;
                     gl.use_program(Some(pr));
                     self.reads(gl, 0, 0, flow, f.flow);
@@ -1892,18 +1949,21 @@ impl Engine {
                     self.reads(gl, 0, 0, vr.eq, glow::RGBA32F);
                     self.reads(gl, 1, 1, vr.b, f.vr2);
                     self.reads(gl, 2, 2, vr.g, glow::R32F);
-                    self.in_place(gl, 3, 3, vr.diff, f.vr2);
                     let loc = gl.get_uniform_location(pr, "phase");
-                    for phase in 0..2 {
+                    // (ES: there and back, so that it ends where it began)
+                    let there = vr.es.map_or(vr.diff, |x| x.0);
+                    for (phase, from, to) in [(0, vr.diff, there), (1, there, vr.diff)] {
+                        self.in_place(gl, 3, 3, from, to, f.vr2);
                         gl.uniform_1_i32(loc.as_ref(), phase);
-                        Self::dispatch(gl, (lv.w + 1) / 2, lv.h, 2, 16, 8);
+                        let w = if self.es.is_some() { lv.w } else { (lv.w + 1) / 2 };
+                        Self::dispatch(gl, w, lv.h, 2, 16, 8);
                     }
                 }
                 Step::VrAdd(l) => {
                     let lv = &self.levels[l as usize];
                     let vr = lv.vr.as_ref().unwrap();
                     gl.use_program(Some(self.pair().add_flow));
-                    self.in_place(gl, 0, 0, self.level_flow(l), f.flow);
+                    self.in_place(gl, 0, 0, self.dense_flow(l), self.level_flow(l), f.flow);
                     self.reads(gl, 1, 1, vr.diff, f.vr2);
                     Self::dispatch(gl, lv.w, lv.h, 2, 16, 8);
                 }
@@ -2048,30 +2108,24 @@ impl Engine {
                     gl.use_program(Some(self.pair().resolve));
                     self.bind(gl, 0, glow::TEXTURE_2D_ARRAY, r.flow, self.s_nearest);
                     self.img(gl, 0, self.splat, 0, false, glow::READ_WRITE, glow::R32UI);
-                    self.img(gl, 1, self.fill, 0, false, glow::WRITE_ONLY, f.fill);
+                    self.img(gl, 1, self.fill[0].0, 0, false, glow::WRITE_ONLY, f.fill);
                     Self::dispatch(gl, self.flw, self.flh, 1, 16, 8);
                 }
                 OutStep::Fill => {
-                    let pr = self.pair().pull;
-                    gl.use_program(Some(pr));
-                    self.bind(gl, 0, glow::TEXTURE_2D, self.fill, self.s_nearest);
-                    let loc = gl.get_uniform_location(pr, "src_level");
-                    for k in 0..self.fill_levels - 1 {
-                        gl.uniform_1_i32(loc.as_ref(), k);
-                        self.img(gl, 0, self.fill, k + 1, false, glow::WRITE_ONLY, f.fill);
-                        let (w, h) = ((self.flw >> (k + 1)).max(1), (self.flh >> (k + 1)).max(1));
+                    let size = |k: usize| ((self.flw >> k).max(1), (self.flh >> k).max(1));
+                    gl.use_program(Some(self.pair().pull));
+                    for k in 1..self.fill.len() {
+                        self.bind(gl, 0, glow::TEXTURE_2D, self.fill[k - 1].0, self.s_nearest);
+                        self.img(gl, 0, self.fill[k].0, 0, false, glow::WRITE_ONLY, f.fill);
+                        let (w, h) = size(k);
                         Self::dispatch(gl, w, h, 1, 16, 8);
                     }
-                    let pr = self.pair().push;
-                    gl.use_program(Some(pr));
-                    self.bind(gl, 0, glow::TEXTURE_2D, self.fill, self.s_linear_mip);
-                    let loc = gl.get_uniform_location(pr, "coarse_level");
-                    for k in (0..self.fill_levels - 1).rev() {
-                        gl.uniform_1_i32(loc.as_ref(), k + 1);
-                        // (ES reads the level as a texture, push.comp)
-                        let access = if self.es.is_some() { glow::WRITE_ONLY } else { glow::READ_WRITE };
-                        self.img(gl, 0, self.fill, k, false, access, f.fill);
-                        let (w, h) = ((self.flw >> k).max(1), (self.flh >> k).max(1));
+                    gl.use_program(Some(self.pair().push));
+                    for k in (0..self.fill.len() - 1).rev() {
+                        self.bind(gl, 0, glow::TEXTURE_2D, self.fill[k + 1].1, self.s_linear);
+                        self.bind(gl, 1, glow::TEXTURE_2D, self.fill[k].0, self.s_nearest);
+                        self.img(gl, 0, self.fill[k].1, 0, false, glow::WRITE_ONLY, f.fill);
+                        let (w, h) = size(k);
                         Self::dispatch(gl, w, h, 1, 16, 8);
                     }
                 }
@@ -2080,7 +2134,7 @@ impl Engine {
                     gl.use_program(Some(pr));
                     self.bind(gl, 0, glow::TEXTURE_2D, self.frames[s0].tex, self.s_linear);
                     self.bind(gl, 1, glow::TEXTURE_2D, self.frames[s1].tex, self.s_linear);
-                    self.bind(gl, 2, glow::TEXTURE_2D, self.fill, self.s_linear);
+                    self.bind(gl, 2, glow::TEXTURE_2D, self.filled(), self.s_linear);
                     self.bind(gl, 3, glow::TEXTURE_2D_ARRAY, r.vis, self.s_linear);
                     self.bind(gl, 4, glow::TEXTURE_2D, r.still, self.s_linear);
                     self.bind(gl, 5, glow::TEXTURE_2D, r.tile_guard, self.s_linear);
@@ -2134,28 +2188,31 @@ impl Engine {
             if let Some(d) = self.es {
                 gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(d.fbo));
                 gl.framebuffer_texture_2d(glow::DRAW_FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(out), 0);
-                self.output_to(gl, s0, s1, res, o, Target::Drawn(Some(d.fbo), [0, 0, self.out_w, self.out_h], true));
+                self.output_to(gl, s0, s1, res, o, Target::Drawn(Some(d.fbo), [0, 0, self.out_w, self.out_h], true), false);
                 gl.framebuffer_texture_2d(glow::DRAW_FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, None, 0);
                 gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, None);
             } else {
-                self.output_to(gl, s0, s1, res, o, Target::Image(out));
+                self.output_to(gl, s0, s1, res, o, Target::Image(out), false);
             }
         }
     }
 
     /// ES: the same, drawn into `rect` (x, y, w, h) of a framebuffer (none: the
-    /// surface to be shown), so that no copy of the picture is needed.
-    pub unsafe fn output_drawn(&self, gl: &glow::Context, s0: usize, s1: usize, res: Option<usize>, o: &Out8, fbo: Option<glow::Framebuffer>, rect: [i32; 4]) {
-        unsafe { self.output_to(gl, s0, s1, res, o, Target::Drawn(fbo, rect, false)) }
+    /// surface to be shown), so that no copy of the picture is needed. `again`: the
+    /// very picture made last (its motion at t is still there): the last pass alone.
+    #[allow(clippy::too_many_arguments)]
+    pub unsafe fn output_drawn(&self, gl: &glow::Context, s0: usize, s1: usize, res: Option<usize>, o: &Out8, fbo: Option<glow::Framebuffer>, rect: [i32; 4], again: bool) {
+        unsafe { self.output_to(gl, s0, s1, res, o, Target::Drawn(fbo, rect, false), again) }
     }
 
-    unsafe fn output_to(&self, gl: &glow::Context, s0: usize, s1: usize, res: Option<usize>, o: &Out8, to: Target) {
+    #[allow(clippy::too_many_arguments)]
+    unsafe fn output_to(&self, gl: &glow::Context, s0: usize, s1: usize, res: Option<usize>, o: &Out8, to: Target, again: bool) {
         unsafe {
             let plain = o.plain || res.is_none() || o.smooth_mix >= 0.999 || !self.has_flow();
             let r = res.unwrap_or(0);
-            if !plain {
+            if !again && !plain {
                 for st in [OutStep::Splat, OutStep::Resolve, OutStep::Fill] {
-                    self.run_out(gl, st, s0, s1, r, o.t, Mode::Ours, self.fill);
+                    self.run_out(gl, st, s0, s1, r, o.t, Mode::Ours, self.fill_texture());
                 }
             }
             let pr = self.compose8;
@@ -2163,11 +2220,11 @@ impl Engine {
                 .results
                 .get(r)
                 .map(|rr| (rr.vis, rr.state, rr.still, rr.tile_guard, rr.cam, rr.flow))
-                .unwrap_or((self.empty_array, self.dummy_state, self.fill, self.fill, self.dummy_state, self.empty_array));
+                .unwrap_or((self.empty_array, self.dummy_state, self.fill_texture(), self.fill_texture(), self.dummy_state, self.empty_array));
             gl.use_program(Some(pr));
             self.bind(gl, 0, glow::TEXTURE_2D, self.frames[s0].tex, self.s_linear);
             self.bind(gl, 1, glow::TEXTURE_2D, self.frames[s1].tex, self.s_linear);
-            self.bind(gl, 2, glow::TEXTURE_2D, self.fill, self.s_linear);
+            self.bind(gl, 2, glow::TEXTURE_2D, self.filled(), self.s_linear);
             self.bind(gl, 3, glow::TEXTURE_2D_ARRAY, vis, self.s_linear);
             self.bind(gl, 4, glow::TEXTURE_2D, still, self.s_linear);
             self.bind(gl, 5, glow::TEXTURE_2D, guard, self.s_linear);
@@ -2278,9 +2335,9 @@ impl Engine {
         let mut v = vec![0f32; (self.flw * self.flh * 4) as usize];
         unsafe {
             if self.es.is_some() {
-                return read_es(gl, self.fill, None, 0, self.flw, self.flh, 4);
+                return read_es(gl, self.filled(), None, 0, self.flw, self.flh, 4);
             }
-            gl.bind_texture(glow::TEXTURE_2D, Some(self.fill));
+            gl.bind_texture(glow::TEXTURE_2D, Some(self.filled()));
             gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
             gl.get_tex_image(glow::TEXTURE_2D, 0, glow::RGBA, glow::FLOAT, glow::PixelPackData::Slice(Some(bytes_mut(&mut v))));
         }
@@ -2404,7 +2461,7 @@ mod tests {
     }
 
     /// A paused frame carried to a window of another shape keeps its
-    /// picture's rectangle (round 6, item 6): no stretch, no shift.
+    /// picture's rectangle: no stretch, no shift.
     #[test]
     fn picture_blit_keeps_the_picture() {
         let a = 16.0 / 9.0;
@@ -2422,7 +2479,8 @@ mod tests {
     /// Values measured on test clips (mean, worst block), 2026-12-03.
     #[test]
     fn cadence_rule() {
-        // an anime clip on twos: a real repeat between two new drawings
+        // an animated music video, on twos: a real repeat between two new
+        // drawings
         assert!(repeat_by_cadence(Some((2.23, 56.6)), (0.29, 6.0), Some((6.15, 144.6))));
         // anime-25: near-exact repeat
         assert!(repeat_by_cadence(Some((22.09, 214.1)), (0.03, 0.9), Some((10.17, 167.5))));

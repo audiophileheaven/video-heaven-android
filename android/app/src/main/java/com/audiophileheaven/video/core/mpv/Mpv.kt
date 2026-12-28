@@ -38,6 +38,7 @@ class Mpv {
     external fun render(h: Long, fbo: Int, w: Int, h2: Int, format: Int): Int
     external fun renderTime(h: Long): Long
     external fun renderSecond(h: Long): Double
+    external fun renderDolby(h: Long): Int
     external fun renderSkip(h: Long)
     external fun renderShown(h: Long)
     external fun renderClose(h: Long)

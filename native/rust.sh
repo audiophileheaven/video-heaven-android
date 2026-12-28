@@ -35,7 +35,7 @@ case $WHAT in
     O=$HERE/motion/out/$A; I=$HERE/motion/engine/crates/ah-interp/include; mkdir -p "$O"; flags libah_interp.so
     "${CARGO[@]}" rustc "${JOBS[@]}" --manifest-path motion/engine/Cargo.toml -p ah-interp --lib --profile capi --features capi --crate-type cdylib --target "$R"
     "$TC/llvm-strip" --strip-unneeded -o "$O/libah_interp.so" "$CARGO_TARGET_DIR/$R/capi/libah_interp.so"
-    "$CC" -std=c11 -O2 -fPIC -shared -Wall -Wextra -Werror -ffile-prefix-map="$ROOT"=. -I"$I" -o "$O/libahv_motion.so" "$HERE/motion/ahv_motion.c" -L"$O" -lah_interp -lEGL -Wl,-z,defs -Wl,-z,max-page-size=16384
+    "$CC" -std=c11 -O2 -fPIC -shared -Wall -Wextra -Werror -ffile-prefix-map="$ROOT"=. -I"$I" -o "$O/libahv_motion.so" "$HERE/motion/ahv_motion.c" "$HERE/motion/ahv_moves.c" -L"$O" -lah_interp -lEGL -lGLESv3 -lm -Wl,-z,defs -Wl,-z,max-page-size=16384
     "$TC/llvm-strip" --strip-unneeded "$O/libahv_motion.so" ;;
   *) sed -n 3,11p "$0"; exit 1 ;;
 esac

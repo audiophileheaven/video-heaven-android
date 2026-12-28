@@ -107,6 +107,9 @@ class MpvCore(
     @Volatile internal var colours = ""
         private set
     private var sound = Hear()
+    /** Pictures left out so far, before drawing and before decoding. */
+    private var undrawn = 0L
+    private var undecoded = 0L
     /** What mpv has said since this file began. It reports only what changes: what is like the file before is asked for once. */
     private val stands = HashMap<String, Stand>()
 
@@ -120,7 +123,7 @@ class MpvCore(
         var codec = ""; var w = 0; var h = 0; var aspect = 0.0; var turn = 0; var fps = 0.0; var gamma = ""; var decoder = ""
         /** Made of two fields, whose comb lines mpv takes away. */
         var fields = false
-        /** The profile of Dolby Vision, 0: none. */
+        /** [VideoInfo.dolby] */
         var dolby = 0
     }
 
@@ -554,6 +557,9 @@ class MpvCore(
                 seen = false
                 colours = ""
                 painted = 0
+                numbered = 0
+                undrawn = 0
+                undecoded = 0
                 tracks = ""
                 words = ""
                 stands.clear()
@@ -698,7 +704,11 @@ class MpvCore(
             "track-list" -> if (mine && t != tracks) readTracks(t)
             "chapter-list" -> change { s -> s.copy(chapters = chapters(t)) }
             "metadata/by-key/title" -> change { it.copy(title = t) }
-            "frame-drop-count" -> change { it.copy(dropped = n.toLong()) }
+            "frame-drop-count", "decoder-frame-drop-count" -> {
+                // (the second only where the decoder has to leave pictures out: films made for Dolby Vision alone, native/patches/mpv-07)
+                if (name == "frame-drop-count") undrawn = n.toLong() else undecoded = n.toLong()
+                change { it.copy(dropped = undrawn + undecoded) }
+            }
             "video-format" -> look { codec = Names.codec(t) }
             "video-params/w" -> look { w = n.toInt() }
             "video-params/h" -> look { this.h = n.toInt() }
@@ -759,8 +769,8 @@ class MpvCore(
         val fps = if (plan != null && plan.fps > 0) plan.fps else v.fps
         val note = if (plan != null) plan.words(woven) else if (v.fields) "comb lines removed" else ""
         val pictures = if (plan != null) plan.pictures(woven) else if (v.fields) 2f else 1f
-        val wrong = v.dolby == 5
-        change { it.copy(video = VideoInfo(v.codec, v.w, v.h, kotlin.math.round(a * 1e5).toFloat() / 1e5f, fps.toFloat(), hdr, v.decoder.ifEmpty { "software" }, v.decoder.isNotEmpty(), note, pictures = pictures, wrongColours = wrong)) }
+        // (asked for in the very moment the state changes: the picture's thread says it too, in [paint])
+        change { it.copy(video = VideoInfo(v.codec, v.w, v.h, kotlin.math.round(a * 1e5).toFloat() / 1e5f, fps.toFloat(), hdr, v.decoder.ifEmpty { "software" }, v.decoder.isNotEmpty(), note, pictures = pictures, dolby = v.dolby, wrongColours = numbered < 0)) }
     }
 
     private inline fun hear(f: Hear.() -> Unit) {
@@ -819,8 +829,16 @@ class MpvCore(
     override fun paint(fbo: Int, w: Int, h: Int, tenBits: Boolean) {
         relook = false
         val r = mpv.render(this.h, fbo, w, h, if (tenBits) GL_RGB10_A2 else GL_RGBA8)
-        if (r < 0) log("not painted: ${say(r)}")
+        if (r < 0) return log("not painted: ${say(r)}")
+        val n = mpv.renderDolby(this.h)
+        if (n == numbered) return
+        numbered = n
+        change { it.copy(video = it.video?.copy(wrongColours = numbered < 0)) }
     }
+
+    /** The picture on the screen: 1 made for Dolby Vision alone and drawn with its numbers, -1 drawn without them, 0 any other. */
+    @Volatile internal var numbered = 0
+        private set
 
     @Volatile private var painted = 0L
 
@@ -890,12 +908,12 @@ class MpvCore(
         /** Everything we hear about: its name, and whether it is a number. */
         private val WATCHED = listOf(
             "time-pos" to true, "duration" to true, "eof-reached" to false, "pause" to false, "seekable" to false, "paused-for-cache" to false, "track-list" to false, "chapter-list" to false,
-            "metadata/by-key/title" to false, "frame-drop-count" to true, "video-format" to false, "video-params/w" to true, "video-params/h" to true,
+            "metadata/by-key/title" to false, "frame-drop-count" to true, "decoder-frame-drop-count" to true, "video-format" to false, "video-params/w" to true, "video-params/h" to true,
             "video-params/aspect" to true, "video-params/rotate" to true, "video-params/gamma" to false, "container-fps" to true, "hwdec-current" to false, "deinterlace-active" to false,
             "audio-codec-name" to false, "audio-params/samplerate" to true, "audio-params/channel-count" to true, "audio-params/format" to false, "sub-text/ass" to false,
         )
 
-        private val MOMENTARY = setOf("time-pos", "pause", "eof-reached", "paused-for-cache", "sub-text/ass", "frame-drop-count")
+        private val MOMENTARY = setOf("time-pos", "pause", "eof-reached", "paused-for-cache", "sub-text/ass", "frame-drop-count", "decoder-frame-drop-count")
 
         internal fun chapters(json: String): List<Chapter> = Json.rows(json).mapNotNull { m -> (m["time"] as? Double)?.let { Chapter((it * 1000).toLong(), m["title"] as? String ?: "") } }.takeIf { it.size > 1 } ?: emptyList()
 
@@ -914,8 +932,9 @@ class MpvCore(
         /** Is there a picture in it (null: none), and is it shown? */
         internal fun picture(json: String): Boolean? = Json.rows(json).filter { it["type"] == "video" }.ifEmpty { null }?.any { it["selected"] == true }
 
-        /** The profile of Dolby Vision the picture is made in, 0: none. (Taken from the file's own list, so also while the picture rests because the screen is off.) */
-        internal fun dolby(json: String): Int = Json.rows(json).filter { it["type"] == "video" }.let { v -> v.firstOrNull { it["selected"] == true } ?: v.firstOrNull() }?.let { (it["dolby-vision-profile"] as? Double)?.toInt() } ?: 0
+        /** The profile, when the picture is made for Dolby Vision alone; else 0, also for the kinds that hold an ordinary picture. (From the file's own list, so also while the picture rests because the screen is off.) */
+        internal fun dolby(json: String): Int = Json.rows(json).filter { it["type"] == "video" }.let { v -> v.firstOrNull { it["selected"] == true } ?: v.firstOrNull() }
+            ?.takeIf { it["dolby-vision-alone"] == true }?.let { (it["dolby-vision-profile"] as? Double)?.toInt() } ?: 0
 
         /** mpv hands plain subtitles over in ASS writing; back to the few marks [SubText.plain] knows. */
         internal fun simple(ass: String) = ass.replace("\\N", "\n").replace("\\n", "\n").replace("\\h", "\u00A0")

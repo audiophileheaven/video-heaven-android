@@ -26,8 +26,18 @@ void main()
 	dir = int(gl_GlobalInvocationID.z);
 	size = imageSize(diff_flow).xy;
 	int y = int(gl_GlobalInvocationID.y);
+#ifdef GL_ES
+	// every texel: this colour's are made new, the other's go across as they are
+	ivec2 p = ivec2(int(gl_GlobalInvocationID.x), y);
+	if (p.x >= size.x || p.y >= size.y) return;
+	if (((p.x + y + phase) & 1) != 0) {
+		imageStore(diff_flow, ivec3(p, dir), vec4(df(p), 0.0, 0.0));
+		return;
+	}
+#else
 	ivec2 p = ivec2(2 * int(gl_GlobalInvocationID.x) + ((y + phase) & 1), y);
 	if (p.x >= size.x || p.y >= size.y) return;
+#endif
 
 	vec4 eq = LOAD(eq_img, at(p));
 	float inv_A11 = eq.x, A12 = eq.y, inv_A22 = eq.z;

@@ -22,14 +22,14 @@ android {
 
     defaultConfig {
         applicationId = "com.audiophileheaven.video"
-        if (trial) { applicationIdSuffix = ".trial"; versionNameSuffix = "-trial3" }
+        if (trial) { applicationIdSuffix = ".trial"; versionNameSuffix = "-trial6" }
         manifestPlaceholders["appShort"] = if (trial) "Video Heaven trial" else "@string/app_short"
         buildConfigField("boolean", "MOTION", "$motion")
         buildConfigField("boolean", "TRIAL", "$trial")
         minSdk = 29
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.6.0"
+        versionCode = 16
+        versionName = "0.6.2"
         // one kind of phone only:  -Pabi=arm64-v8a
         providers.gradleProperty("abi").orNull?.let { ndk { abiFilters += it.split(",") } }
     }

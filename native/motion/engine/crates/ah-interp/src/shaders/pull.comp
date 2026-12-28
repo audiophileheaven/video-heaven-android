@@ -6,21 +6,20 @@
 #include "dialect.glsl"
 layout(local_size_x = 16, local_size_y = 8) in;
 
-layout(binding = 0) uniform sampler2D fill;  // texelFetch of the finer level
+layout(binding = 0) uniform sampler2D fill;  // the finer level (texelFetch)
 layout(FMT_FILL, binding = 0) writeonly uniform image2D dst;  // the coarser level
-uniform int src_level;
 
 void main()
 {
 	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
 	ivec2 size = imageSize(dst);
 	if (p.x >= size.x || p.y >= size.y) return;
-	ivec2 ssize = textureSize(fill, src_level);
+	ivec2 ssize = textureSize(fill, 0);
 	vec3 acc = vec3(0.0);
 	for (int dy = 0; dy < 2; ++dy) {
 		for (int dx = 0; dx < 2; ++dx) {
 			ivec2 q = min(2 * p + ivec2(dx, dy), ssize - 1);
-			vec4 c = texelFetch(fill, q, src_level);
+			vec4 c = texelFetch(fill, q, 0);
 			acc += vec3(c.xy * c.z, c.z);
 		}
 	}

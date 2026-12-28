@@ -62,6 +62,9 @@ class Numbers(private val app: Application, private val player: Player, scope: C
         var heat = 0
         var warm = 0f
         val events = ArrayList<String>()
+        /** Seconds at each rate of the screen, untouched and touched. */
+        val alone = sortedMapOf<Int, Int>()
+        val touched = sortedMapOf<Int, Int>()
         /** The time with the controls on the screen, and without. */
         val up = Side()
         val bare = Side()
@@ -108,6 +111,7 @@ class Numbers(private val app: Application, private val player: Player, scope: C
     init {
         scope.launch(Dispatchers.IO) {
             before = runCatching { kept.readText() }.getOrDefault("").take(30_000)
+            runCatching { steps0.readLines() }.getOrNull()?.let { old -> synchronized(this@Numbers) { old.takeLast(LOG - log.size).reversed().forEach(log::addFirst) } }
             var from: Sample? = null
             while (true) {
                 delay(1_000)
@@ -137,7 +141,7 @@ class Numbers(private val app: Application, private val player: Player, scope: C
         counted = counts
         val v = s.video ?: return now
         val r = row(s.key, core.name, now.look, now.motion)
-        r.film = "${v.codec} ${v.width}×${v.height}, ${Names.fps(v.fps)} fps" + when (v.hdr) { Hdr.NONE -> ""; Hdr.PQ -> ", HDR10"; Hdr.HLG -> ", HLG" }
+        r.film = "${v.codec} ${v.width}×${v.height}, ${Names.fps(v.fps)} fps" + if (v.dolby > 0) ", Dolby Vision ${v.dolby}${if (v.wrongColours) ", colours wrong" else ""}" else when (v.hdr) { Hdr.NONE -> ""; Hdr.PQ -> ", HDR10"; Hdr.HLG -> ", HLG" }
         r.decoder = (if (v.hardware) "phone's chip" else "software") + " (${v.decoder}${if (v.note.isEmpty()) "" else ", " + v.note})"
         // (0.3.1: 4K films were too red where Android guessed their colours. This line shows it)
         r.colours = if (v.hardware && core is MpvCore) core.colours else ""
@@ -156,7 +160,13 @@ class Numbers(private val app: Application, private val player: Player, scope: C
         r.paints += now.paints - from.paints
         r.paintNs += now.paintNs - from.paintNs
         c?.let { r.paintMax = maxOf(r.paintMax, it.takeSlowest()) }
-        if (player.settings.value.motion != 0) r.beat = "${"%.0f".format(Locale.ROOT, app.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate ?: 0f)} a second" + (c?.wished?.takeIf { it > 0 }?.let { " (asked for ${"%.1f".format(Locale.ROOT, it)})" } ?: "")
+        // (a screen that is touched may draw 120 and fall back to 60 three seconds later: counted apart)
+        if (player.settings.value.motion != 0) {
+            val hz = (app.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate ?: 0f).let { Math.round(it) }
+            (if (now.at - player.touchedAt < 5_000) r.touched else r.alone).merge(hz, 1, Int::plus)
+            r.beat = listOf("nobody touching it" to r.alone, "touched" to r.touched).filter { it.second.isNotEmpty() }.joinToString("; ") { (n, m) -> "$n " + m.entries.sortedByDescending { it.value }.joinToString(", ") { "${it.key} a second for ${it.value} s" } } +
+                (c?.wished?.takeIf { it > 0 }?.let { " (asked for ${"%.1f".format(Locale.ROOT, it)})" } ?: "")
+        }
         player.moved?.let { r.moved = moved(it) + "; ready ${"%.0f".format(Locale.ROOT, c?.spare ?: 0f)} ms before they are seen" }
         // the same span as the rule that changes cores: four seconds
         var span = now
@@ -171,6 +181,8 @@ class Numbers(private val app: Application, private val player: Player, scope: C
                 if (core is MpvCore) core.passes()?.let { p -> r.gpuMs = p.ms; r.gpuPeak = maxOf(r.gpuPeak, p.peak); r.gpu = p.words() }
                 r.memory = (activity.getProcessMemoryInfo(intArrayOf(Process.myPid())).firstOrNull()?.totalPss ?: 0) / 1024
             }
+            fun n(k: String) = (player.moved?.get(k) as? Double)?.let { Math.round(it) } ?: 0
+            lately = "${SimpleDateFormat("HH:mm:ss", Locale.ENGLISH).format(Date())}: ${if (made() > 0) "${n("out_fps")} of ${n("wanted_fps")} pictures a second shown (${player.motion.value.step.named()})" else "the film's own pictures"}, graphics chip at ${Chip.words()}, heat: ${warmth()}"
             val a = battery.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
             if (a != Long.MIN_VALUE) { r.amps += a; r.ampsN++ }
             r.plugged = r.plugged || battery.isCharging
@@ -189,7 +201,7 @@ class Numbers(private val app: Application, private val player: Player, scope: C
         fun f(k: String, d: Int = 1) = "%.${d}f".format(Locale.ROOT, n(k))
         return "motion: ${f("out_fps", 0)} pictures a second of ${f("wanted_fps", 0)} wanted; ${f0(100 * n("made"))} % made, ${f0(100 * n("held"))} % the film's own, ${f0(100 * n("smooth"))} % blended; " +
             "missed ${f("late", 0)} (${f("late_ours", 0)} by the engine), ${f("cuts", 0)} cuts; graphics chip ${f("gpu_ms", 2)} ms a beat, 95 of 100 under ${f("gpu_ms_p95", 2)}, allowed ${f("budget_ms", 2)}; " +
-            "one pair of pictures ${f("pair_ms", 2)} ms; ${m["size"]}, movement ${m["flow"]}; ${f("memory_mb", 0)} MB; step ${f("level", 0)}" + ((m["reason"] as? String)?.takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: "")
+            "one pair of pictures ${f("pair_ms", 2)} ms, both at ${Chip.words()}; ${m["size"]}, movement ${m["flow"]}; ${f("memory_mb", 0)} MB; step ${f("level", 0)}" + ((m["reason"] as? String)?.takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: "")
     }
 
     private fun f0(v: Double) = "%.0f".format(Locale.ROOT, v)
@@ -207,6 +219,32 @@ class Numbers(private val app: Application, private val player: Player, scope: C
         if (r.events.size > 12) r.events.removeAt(0)
     }
 
+    private val steps0 = File(app.filesDir, "motion-log.txt")
+    private val log = ArrayDeque<String>()
+
+    private fun warmth() = HEAT.getOrElse(power.currentThermalStatus) { "?" }.substringBefore(" (") +
+        if (Build.VERSION.SDK_INT >= 30) runCatching { power.getThermalHeadroom(0) }.getOrDefault(Float.NaN).let { if (it.isNaN()) "" else " (${"%.2f".format(Locale.ROOT, it)} of what it bears)" } else ""
+
+    /** The last few seconds in one line, for whoever measures from outside while a film runs. */
+    @Volatile private var lately = ""
+
+    /** What smooth motion did by itself, and what stood behind it: for a phone nobody here has in the hand. The last [LOG] of them, also from before a restart. */
+    @Synchronized fun motion(what: String, l: Verdict.Look?) {
+        fun f(v: Double) = "%.1f".format(Locale.ROOT, v)
+        val s = player.core.state.value
+        val at = SimpleDateFormat("d MMM HH:mm:ss", Locale.ENGLISH).format(Date())
+        val film = s.video?.let { "${it.codec} ${it.width}×${it.height}, ${Names.fps(it.fps)}" } ?: "no film"
+        log.addLast(
+            "$at  $film, ${Names.time(player.core.positionMs())} in: $what" + (if (l == null) "" else ". Chip ${if (l.chip > 0) f(l.chip) else "?"} of ${f(l.beat)} ms, clock ${Chip.words()}; " +
+                "${l.drawn.toInt()} of ${(1000 / l.beat).toInt()} drawn; so far ${l.own} late by us, ${l.lost} lost by the film") + ". Heat: ${warmth()}${if (power.isPowerSaveMode) ", battery saver" else ""}; screen ${player.screenDraws.toInt()}",
+        )
+        while (log.size > LOG) log.removeFirst()
+        val all = log.joinToString("\n")
+        writer.launch { runCatching { steps0.writeText(all) } }
+    }
+
+    private val writer = CoroutineScope(Dispatchers.IO.limitedParallelism(1))
+
     private fun save() {
         runCatching { kept.writeText(films().ifEmpty { return }) }
     }
@@ -214,7 +252,9 @@ class Numbers(private val app: Application, private val player: Player, scope: C
     @Synchronized fun forget() {
         rows.clear()
         before = ""
+        log.clear()
         kept.delete()
+        steps0.delete()
     }
 
     fun head(): String {
@@ -227,6 +267,8 @@ class Numbers(private val app: Application, private val player: Player, scope: C
             "Screen ${m?.physicalWidth}×${m?.physicalHeight}, ${m?.refreshRate?.let { "%.0f".format(Locale.ROOT, it) }} pictures a second\n" +
             "Player core: ${c.engine.word}. Decoder: ${c.decoder.name.lowercase().replaceFirstChar { it.uppercase() }}. Clarity: ${c.clarity.word}." + (if (BuildConfig.MOTION) " Motion: ${if (c.motion == 0) "as filmed" else "${c.motion}"}." else "") + "\n" +
             "Sound goes to: ${player.outputs.now.value.key.substringBefore(':')}, volume ${player.volumeWords()}." + (if (player.graphicsNote.isEmpty()) "" else " Straight to the screen: ${player.graphicsNote}.") + "\n" +
+            com.audiophileheaven.video.core.droid.Decoders.words() + "\nGL_EXT_YUV_target: ${player.compositor.value?.raw?.let { if (it) "yes" else "no" } ?: "not known"}\n" +
+            (player.motionLooked.takeIf { it.isNotEmpty() }?.let { "Smooth motion, looked at on this chip: $it\n" } ?: "") +
             "Automatic changes when more than 1 picture in 12 (8.3 %) is lost in two spans of ${Pace.SPAN / 1000} s, one after the other."
     }
 
@@ -250,12 +292,10 @@ class Numbers(private val app: Application, private val player: Player, scope: C
         }
     }
 
-    /** What each step of the motion cost when it was last measured (ms on the graphics chip). */
-    @Volatile var steps = ""
-
-    fun text(): String = head() + "\n\n" + (if (steps.isEmpty()) "" else "Smooth motion, step by step (ms on the graphics chip):\n" + steps.trim().lines().joinToString("\n") { "  $it" } + "\n\n") + films().ifEmpty { "Nothing measured since the app was opened. Play a film for a minute, then look again." } + if (before.isEmpty()) "" else "\n\nBefore the app was last closed:\n\n$before"
+    fun text(): String = head() + "\n\n" + (if (lately.isEmpty()) "" else "Last seen at $lately\n\n") + synchronized(this) { if (log.isEmpty()) "" else "What smooth motion did by itself:\n" + log.reversed().joinToString("\n") { "  $it" } + "\n\n" } + films().ifEmpty { "Nothing measured since the app was opened. Play a film for a minute, then look again." } + if (before.isEmpty()) "" else "\n\nBefore the app was last closed:\n\n$before"
 
     private companion object {
+        const val LOG = 40
         val HEAT = listOf("none", "light", "moderate (the phone slows down)", "severe", "critical", "emergency", "shutdown")
     }
 }

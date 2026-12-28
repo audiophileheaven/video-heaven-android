@@ -51,7 +51,9 @@ data class VideoInfo(
     val combed: Boolean = false,
     /** Pictures shown for each frame of the file: two when television's halves are taken apart. */
     val pictures: Float = 1f,
-    /** Dolby Vision, profile 5: its colours mean something only together with Dolby's numbers, and what plays it does not use those. They come out wrong. */
+    /** Made for Dolby Vision alone, in this profile (5, or 10 without an ordinary picture): its colours mean something only together with the numbers that come with each picture. 0: any other film. */
+    val dolby: Int = 0,
+    /** It is one of those, and what is on the screen was made without its numbers: the colours are wrong. */
     val wrongColours: Boolean = false,
 ) {
     /** Pictures a second as they are shown. */

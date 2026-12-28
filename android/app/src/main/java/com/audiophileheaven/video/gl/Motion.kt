@@ -29,7 +29,7 @@ interface Motion {
     val period: Double
 
     /** Any other thread, once, before the first [begin]: gets the graphics driver ready. Null: well; else what went wrong. */
-    fun warm(w: Int, h: Int): String?
+    fun warm(w: Int, h: Int, look: Boolean): String?
     fun begin(w: Int, h: Int): Boolean
     /** [lost]: the graphics context is gone already. */
     fun end(lost: Boolean = false)
@@ -39,8 +39,10 @@ interface Motion {
     fun forget()
     /** The picture seen at [seen], on a screen that beats every [periodNs]: 0 none yet, 1 drawn, 2 the one before. [always]: drawn in any case. */
     fun draw(seen: Long, periodNs: Long, fbo: Int, w: Int, h: Int, always: Boolean): Int
-    /** What each step costs the graphics chip, measured now, as text. */
-    fun measure(): String
+    /** Whether the engine really moves anything on this phone, looked at while it was warmed up (asked for: warm); empty before. */
+    val looked: String
+    /** Any thread: a stumble is over, the engine leaves its lighter ways and begins anew with the next beat. */
+    fun anew()
 
     companion object {
         /** The part that makes them, when this build has it. By name: the app is whole without it. Its library is loaded once somebody asks for [there], not before. */
@@ -51,16 +53,18 @@ interface Motion {
         /** The most it works on: more is not worth a phone's warmth. */
         private const val LONG = 1920
         private const val SHORT = 1080
+        private const val MOST = 1440
 
         /** Is [next] a picture that comes after [last] in the film, with at most a few lost between them? [each]: seconds a picture stands. */
         fun follows(last: Double, next: Double, each: Double) = next > last && next - last < maxOf(0.2, 4.5 * each)
 
-        /** How large the pictures are that go in: as the film stands on this screen lying down, never more than Full HD. */
-        fun size(aspect: Float, screenLong: Int, screenShort: Int): Pair<Int, Int> {
+        /** How large the pictures are that go in: as the film stands on this screen lying down, never more than so many [lines]. */
+        fun size(aspect: Float, screenLong: Int, screenShort: Int, lines: Int = SHORT): Pair<Int, Int> {
+            val most = lines.coerceIn(240, MOST)
             val a = (if (aspect > 0.01f) aspect else 16 / 9f).coerceIn(0.1f, 10f)
             val lying = a >= 1
-            val boxW = if (lying) minOf(LONG, screenLong) else minOf(SHORT, screenShort)
-            val boxH = if (lying) minOf(SHORT, screenShort) else minOf(LONG, screenLong)
+            val boxW = if (lying) minOf(LONG * most / SHORT, screenLong) else minOf(most, screenShort)
+            val boxH = if (lying) minOf(most, screenShort) else minOf(LONG * most / SHORT, screenLong)
             val w = minOf(boxW.toFloat(), boxH * a)
             fun even(v: Float) = maxOf(32, (v / 2).roundToInt() * 2)
             return even(w) to even(w / a)

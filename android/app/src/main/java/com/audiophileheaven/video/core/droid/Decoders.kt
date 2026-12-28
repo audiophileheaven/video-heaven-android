@@ -62,5 +62,20 @@ object Decoders {
         .sortedBy { it.second }
         .map { it.first }
 
+    /** The phone has a decoder of its own for Dolby Vision's profile 5. */
+    val dolby: Boolean by lazy { profiles("video/dolby-vision").any { (_, p) -> MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheStn in p } }
+
+    private fun profiles(mime: String): List<Pair<MediaCodecInfo, Set<Int>>> = all.filter { i -> i.supportedTypes.any { it.equals(mime, true) } }
+        .map { i -> i to runCatching { i.getCapabilitiesForType(mime).profileLevels.map { it.profile }.toSet() }.getOrDefault(emptySet()) }
+
+    /** For the page with the numbers: what this phone has for such films. */
+    fun words(): String {
+        fun name(i: MediaCodecInfo) = i.name + if (i.isHardwareAccelerated && !i.isSoftwareOnly) " (the phone's chip)" else " (software)"
+        // (Android counts the profiles in bits: the sixth is profile 5)
+        val dv = profiles("video/dolby-vision").map { (i, p) -> name(i) + ", profiles " + p.filter { it > 0 }.map { Integer.numberOfTrailingZeros(it) }.sorted().joinToString(" ") }
+        val ten = profiles("video/hevc").filter { (_, p) -> p.any { it == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10 || it == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10 || it == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus } }.map { (i, _) -> name(i) }
+        return "Dolby Vision decoder: ${dv.joinToString("; ").ifEmpty { "none" }}\nTen-bit HEVC decoder: ${ten.joinToString("; ").ifEmpty { "none" }}"
+    }
+
     fun canPlay(format: MediaFormat): Boolean = list(format).isNotEmpty()
 }

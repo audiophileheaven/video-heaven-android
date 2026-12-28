@@ -62,7 +62,7 @@ fun SettingsScreen(player: Player, canWindow: Boolean, onBack: () -> Unit, onAdd
             else if (at == Page.NUMBERS) NumbersPage(player)
             else Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 32.dp)) {
                 if (BuildConfig.TRIAL) {
-                    PanelRow("This is a trial, for this phone only", "It stands beside Video Heaven and leaves that one alone. Smooth motion is off until you choose it: in a film, More, Motion. Please keep it to yourself: its source is not public yet.", fact = true)
+                    PanelRow("This is a trial, for this phone only", "It stands beside Video Heaven and leaves that one alone. Smooth motion: in a film, More, Motion. Under it \"Trial: held at\" lets you compare. Please keep it to yourself: its source is not public yet.", fact = true)
                     PanelRow("The numbers of this phone", "Speed, heat and lost pictures of the films you watched here, to copy or to photograph", icon = Ic.RIGHT, onClick = { at = Page.NUMBERS })
                 }
                 Group("Playing")
@@ -150,9 +150,6 @@ private fun NumbersPage(player: Player) {
             c.setPrimaryClip(android.content.ClipData.newPlainText("Video player numbers", player.numbers.text()))
             said = "Copied"
         })
-        if (player.canMove) PanelRow("Measure each step of the motion", "While a film with smooth motion is open. The picture stands still for a moment", onClick = {
-            player.compositor.value?.measureMotion { t -> player.scope.launch { player.numbers.steps = t.ifEmpty { "Smooth motion does not run now. Choose it once more in the film, then measure at once." }; text = player.numbers.text() } }
-        })
         PanelRow("Begin anew", "Forgets what was measured", onClick = {
             player.numbers.forget()
             text = player.numbers.text()
@@ -217,6 +214,7 @@ private fun Licences(player: Player) {
         Said("The exact source is sent to everybody who asks, free of charge, for at least three years after you got this version: that of the app itself, and that of these libraries, complete, with our changes and the scripts that build them, and with the source of libass, dav1d, FreeType, HarfBuzz, Fontconfig, libunibreak and libxml2. Write to ${Public.MAIL} and name the version, ${BuildConfig.VERSION_NAME}.")
         if (Public.SOURCE.isNotEmpty()) PanelRow("The app's own source", Public.SOURCE.substringAfter("//") + ", in your browser", icon = Ic.RIGHT, onClick = { browse(context, player, Public.SOURCE) })
         Said("© 2000-2026 the FFmpeg developers. © 2000-2026 mpv/MPlayer/mplayer2 projects. libplacebo © Niklas Haas and others. FriBidi © Dov Grobgeld, Behdad Esfahbod, Sharif FarsiWeb, Inc. and others.")
+        Said("Dolby Vision is a trademark of Dolby Laboratories. They have nothing to do with this app and have not tested it.")
         texts.forEachIndexed { i, (n, t) ->
             PanelRow(n.substringBefore(':'), n.substringAfter(": "), onClick = { open = if (open == i) -1 else i })
             // (a long one in pieces: one text of 30 KB takes a phone too long to lay out)

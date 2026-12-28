@@ -1,0 +1,525 @@
+mpv 0.42.0, changed for the Audiophile Heaven Video Player (27 Dec 2026). Licence of this change: LGPL-2.1-or-later, like
+the files it changes. The steps and constants of the conversion are those of libplacebo (LGPL-2.1-or-later).
+
+Films made for Dolby Vision alone (profile 5, and AV1's profile 10 with compatibility id 0) hold no ordinary picture: without
+the numbers that come with each picture their colours are wrong, mostly green. FFmpeg's software decoders hand these numbers over
+with the picture, mpv carries them along, and --vo=gpu threw them away. Now it converts such a picture with them, to the BT.2020 PQ
+picture that an HDR10 film is after its conversion; all that follows is as with HDR10. Every other film is drawn as before.
+
+--hwdec-dovi-alone=no: such films go to the software decoder, because Android's MediaCodec does not hand the numbers over.
+ahv_dovi_drawn(): was the picture on the screen drawn with its numbers? track-list/N/dolby-vision-alone: is the film one of these?
+
+--- a/demux/demux_lavf.c
++++ b/demux/demux_lavf.c
+@@ -829,6 +829,8 @@
+             sh->codec->dovi = true;
+             sh->codec->dv_profile = cfg->dv_profile;
+             sh->codec->dv_level = cfg->dv_level;
++            sh->codec->dv_alone = cfg->dv_profile == 5 ||
++                (cfg->dv_profile == 10 && !cfg->dv_bl_signal_compatibility_id);
+             sh->codec->dv_el_present = cfg->bl_present_flag && cfg->el_present_flag;
+         }
+ 
+--- a/demux/demux_mkv.c
++++ b/demux/demux_mkv.c
+@@ -1826,6 +1826,8 @@
+         sh_v->dovi = true;
+         sh_v->dv_level = track->dovi_config->dv_level;
+         sh_v->dv_profile = track->dovi_config->dv_profile;
++        sh_v->dv_alone = sh_v->dv_profile == 5 || (sh_v->dv_profile == 10 &&
++            !track->dovi_config->dv_bl_signal_compatibility_id);
+         sh_v->dv_el_present = track->dovi_config->bl_present_flag &&
+                               track->dovi_config->el_present_flag;
+     }
+--- a/demux/stheader.h
++++ b/demux/stheader.h
+@@ -176,6 +176,7 @@
+     bool dovi;
+     uint8_t dv_profile;
+     uint8_t dv_level;
++    bool dv_alone;          // no ordinary picture in it: profile 5, 10 with id 0
+     bool dv_el_present;     // BL and EL interleaved in this stream (Profile 7)
+ 
+     // STREAM_VIDEO + STREAM_AUDIO
+--- a/DOCS/man/options.rst
++++ b/DOCS/man/options.rst
+@@ -1924,6 +1924,14 @@
+     With ``no`` such streams are decoded in software. (Added in the Audiophile
+     Heaven Video Player's build of mpv.)
+ 
++``--hwdec-dovi-alone=<yes|no>``
++    Whether hardware decoding is used for Dolby Vision that has no ordinary
++    picture (profile 5, and 10 with compatibility id 0; default: yes). Its
++    colors mean something only together with the metadata of each frame, which
++    Android's MediaCodec does not hand over. With ``no`` such streams are
++    decoded in software, and ``--vo=gpu`` and libmpv draw them with it. (Added
++    in the Audiophile Heaven Video Player's build of mpv.)
++
+ ``--hwdec-threads=<N>``
+     Number of threads used for hardware decoding (default: 4). This, as opposed
+     to vd-queue, enables frame and slice threading in libavcodec. It can help
+--- a/filters/f_decoder_wrapper.c
++++ b/filters/f_decoder_wrapper.c
+@@ -711,6 +711,10 @@
+         m.rotate = (m.rotate + opts->video_rotate) % 360;
+     }
+ 
++    // (what the file says of itself goes before the guess from a picture)
++    if (c->dovi)
++        m.dovi_alone = c->dv_alone;
++
+     pl_color_space_merge(&m.color, &c->color);
+     pl_color_repr_merge(&m.repr, &c->repr);
+ 
+--- a/player/command.c
++++ b/player/command.c
+@@ -2219,6 +2219,8 @@
+                         .unavailable = !p.dovi},
+         {"dolby-vision-level", SUB_PROP_INT(p.dv_level),
+                         .unavailable = !p.dovi},
++        {"dolby-vision-alone", SUB_PROP_BOOL(p.dv_alone),
++                        .unavailable = !p.dovi},
+         {"metadata", SUB_PROP_KEYVALUE_LIST(tag_list),
+                         .unavailable = !tags->num_keys},
+         {0}
+--- a/video/decode/vd_lavc.c
++++ b/video/decode/vd_lavc.c
+@@ -150,6 +150,7 @@
+     int hwdec_extra_frames;
+     int hwdec_threads;
+     bool hwdec_interlaced;
++    bool hwdec_dovi_alone;
+ };
+ 
+ const struct m_sub_options hwdec_conf = {
+@@ -168,6 +169,7 @@
+             .flags = UPDATE_HWDEC},
+         {"hwdec-threads", OPT_INT(hwdec_threads), M_RANGE(0, DBL_MAX)},
+         {"hwdec-interlaced", OPT_BOOL(hwdec_interlaced), .flags = UPDATE_HWDEC},
++        {"hwdec-dovi-alone", OPT_BOOL(hwdec_dovi_alone), .flags = UPDATE_HWDEC},
+         {"vd-lavc-software-fallback", OPT_REPLACED("hwdec-software-fallback")},
+         {0}
+     },
+@@ -179,6 +181,7 @@
+         .hwdec_extra_frames = -1,
+         .hwdec_threads = 4,
+         .hwdec_interlaced = true,
++        .hwdec_dovi_alone = true,
+     },
+ };
+ 
+@@ -546,6 +549,10 @@
+         } else if (ctx->has_fields && !ctx->hwdec_opts->hwdec_interlaced) {
+             MP_VERBOSE(vd, "Not trying to use hardware decoding: interlaced\n");
+             break;
++        } else if (ctx->codec->dv_alone && !ctx->hwdec_opts->hwdec_dovi_alone) {
++            MP_VERBOSE(vd, "Not trying to use hardware decoding: made for "
++                    "Dolby Vision alone\n");
++            break;
+         } else if (ctx->force_swdec) {
+             MP_VERBOSE(vd, "Not trying to use hardware decoding: disallowed\n");
+             break;
+--- a/video/mp_image.c
++++ b/video/mp_image.c
+@@ -569,6 +569,7 @@
+     dst->params.transfer_orig = src->params.transfer_orig;
+     dst->params.sys_orig = src->params.sys_orig;
+     dst->params.no_dovi = src->params.no_dovi;
++    dst->params.dovi_alone = src->params.dovi_alone;
+     dst->params.no_enhancement_layer = src->params.no_enhancement_layer;
+ 
+     // ensure colorspace consistency
+@@ -889,6 +890,7 @@
+            pl_color_space_equal(&p1->color, &p2->color) &&
+            pl_color_repr_equal(&p1->repr, &p2->repr) &&
+            p1->light == p2->light &&
++           p1->dovi_alone == p2->dovi_alone &&
+            p1->chroma_location == p2->chroma_location &&
+            p1->vflip == p2->vflip &&
+            p1->rotate == p2->rotate &&
+@@ -1160,6 +1162,7 @@
+         // Might be incorrect if colorspace changes.
+         dst->params.light = p->light;
+         dst->params.no_dovi = p->no_dovi;
++        dst->params.dovi_alone = p->dovi_alone;
+         dst->params.no_enhancement_layer = p->no_enhancement_layer;
+ #if LIBAVUTIL_VERSION_INT < AV_VERSION_INT(60, 11, 100)
+         dst->params.repr.alpha = p->repr.alpha;
+@@ -1214,6 +1217,12 @@
+         MP_HANDLE_OOM(dovi);
+         pl_map_avdovi_metadata(&dst->params.color, &dst->params.repr,
+                                (void *)dst->dovi->data, metadata);
++        // (as FFmpeg's ff_dovi_guess_profile_hevc() knows profile 5; for files
++        // that do not name the profile. A picture that was here before knows it)
++        const AVDOVIRpuDataHeader *header = av_dovi_get_header(metadata);
++        if (!src->opaque_ref)
++            dst->params.dovi_alone = !header->vdr_rpu_profile &&
++                                     header->bl_video_full_range_flag;
+ #endif
+     }
+ 
+--- a/video/mp_image.h
++++ b/video/mp_image.h
+@@ -65,6 +65,9 @@
+     struct mp_rect crop;        // crop applied on image
+     // Flags for f_enhancement_pair.c to not inherit flags from EL.
+     bool no_dovi;
++    // The picture means something only with its Dolby Vision metadata (profile
++    // 5): there is no ordinary picture to restore.
++    bool dovi_alone;
+     bool no_enhancement_layer;
+ };
+ 
+--- a/video/out/gpu/libmpv_gpu.c
++++ b/video/out/gpu/libmpv_gpu.c
+@@ -222,6 +222,13 @@
+     gl_video_perfdata(p->renderer, out);
+ }
+ 
++static int dovi_drawn(struct render_backend *ctx)
++{
++    struct priv *p = ctx->priv;
++
++    return gl_video_dovi_drawn(p->renderer);
++}
++
+ static void destroy(struct render_backend *ctx)
+ {
+     struct priv *p = ctx->priv;
+@@ -251,5 +258,6 @@
+     .get_image = get_image,
+     .screenshot = screenshot,
+     .perfdata = perfdata,
++    .dovi_drawn = dovi_drawn,
+     .destroy = destroy,
+ };
+--- a/video/out/gpu/shader_cache.c
++++ b/video/out/gpu/shader_cache.c
+@@ -413,6 +413,17 @@
+     u->v.f[2] = f[2];
+ }
+ 
++void gl_sc_uniform_vec4(struct gl_shader_cache *sc, char *name, float f[4])
++{
++    struct sc_uniform *u = find_uniform(sc, bstr0(name));
++    u->input.type = RA_VARTYPE_FLOAT;
++    u->input.dim_v = 4;
++    u->glsl_type = "vec4";
++    update_uniform_params(sc, u);
++    for (int n = 0; n < 4; n++)
++        u->v.f[n] = f[n];
++}
++
+ static void transpose2x2(float r[2 * 2])
+ {
+     MPSWAP(float, r[0+2*1], r[1+2*0]);
+--- a/video/out/gpu/shader_cache.h
++++ b/video/out/gpu/shader_cache.h
+@@ -41,6 +41,7 @@
+ void gl_sc_uniform_i_bstr(struct gl_shader_cache *sc, struct bstr name, int f);
+ void gl_sc_uniform_vec2(struct gl_shader_cache *sc, char *name, float f[2]);
+ void gl_sc_uniform_vec3(struct gl_shader_cache *sc, char *name, float f[3]);
++void gl_sc_uniform_vec4(struct gl_shader_cache *sc, char *name, float f[4]);
+ void gl_sc_uniform_mat2(struct gl_shader_cache *sc, char *name,
+                         bool transpose, float *v);
+ void gl_sc_uniform_mat3(struct gl_shader_cache *sc, char *name,
+--- a/video/out/gpu/video.c
++++ b/video/out/gpu/video.c
+@@ -170,6 +170,8 @@
+     struct mp_image_params real_image_params;   // configured format
+     struct mp_image_params image_params;        // texture format (mind hwdec case)
+     struct mp_image_params target_params;       // target format
++    int dovi_mmr;               // sets of MMR coefficients in the shader
++    int dovi_drawn;             // see gl_video_dovi_drawn()
+     struct ra_imgfmt_desc ra_format;            // texture format
+     int plane_count;
+ 
+@@ -1009,7 +1011,11 @@
+     }
+     p->color_swizzle[4] = '\0';
+ 
+-    mp_image_params_restore_dovi_mapping(&p->image_params);
++    // (a picture made for Dolby Vision alone is converted with its metadata:
++    // pass_convert_dovi())
++    if (!p->image_params.dovi_alone)
++        mp_image_params_restore_dovi_mapping(&p->image_params);
++    p->dovi_mmr = 0;
+     mp_image_params_guess_csp(&p->image_params);
+ 
+     av_lfg_init(&p->lfg, 1);
+@@ -1144,6 +1150,7 @@
+     // init_video() on uninitialized gl_video.
+     p->real_image_params = (struct mp_image_params){0};
+     p->image_params = p->real_image_params;
++    p->dovi_drawn = 0;
+     p->hwdec_active = false;
+     p->hwdec_overlay = NULL;
+     ra_hwdec_mapper_free(&p->hwdec_mapper);
+@@ -2549,6 +2556,176 @@
+     copy_image(p, &(int){0}, img);
+ }
+ 
++// The value of one component of a Dolby Vision picture, bent by its curve: up to
++// eight pieces, each a polynomial or a weighted sum of all three components and
++// their products (MMR). The shader's text depends on the number of MMR pieces
++// only, so new metadata does not mean a new shader.
++static void pass_dovi_curve(struct gl_video *p, int c,
++                            const struct pl_reshape_data *curve, int *mmr)
++{
++    struct gl_shader_cache *sc = p->sc;
++    int pieces = curve->num_pivots ? curve->num_pivots - 1 : 0;
++
++    // Where the second to eighth piece begin. A value right on a border belongs
++    // to the piece above it; it comes out of a texture, and maybe out of 16-bit
++    // floats, so a third of a step (of ten bits) is left for rounding.
++    float at[8];
++    for (int n = 0; n < 8; n++)
++        at[n] = n + 1 < pieces ? curve->pivots[n + 1] - 0.33 / 1024 : 1e9;
++    gl_sc_uniform_vec4(sc, mp_tprintf(20, "dovi_at%d_0", c), &at[0]);
++    gl_sc_uniform_vec4(sc, mp_tprintf(20, "dovi_at%d_4", c), &at[4]);
++
++    for (int n = 0; n < 8; n++) {
++        // three factors, 0; for MMR: constant, -, -, number of its set
++        float f[4] = {0, 1, 0, 0};
++        if (n < pieces && curve->method[n] == 1) {
++            f[0] = curve->mmr_constant[n];
++            f[1] = 0;
++            f[3] = ++*mmr;
++            for (int k = 0; k < 3; k++) {
++                float m[8] = {0};
++                if (k < curve->mmr_order[n]) {
++                    memcpy(&m[0], &curve->mmr_coeffs[n][k][0], 3 * sizeof(m[0]));
++                    memcpy(&m[4], &curve->mmr_coeffs[n][k][3], 4 * sizeof(m[0]));
++                }
++                gl_sc_uniform_vec4(sc, mp_tprintf(20, "dovi_m%d_%d", *mmr, k), &m[0]);
++                gl_sc_uniform_vec4(sc, mp_tprintf(20, "dovi_x%d_%d", *mmr, k), &m[4]);
++            }
++        } else if (n < pieces) {
++            memcpy(f, curve->poly_coeffs[n], 3 * sizeof(f[0]));
++        }
++        gl_sc_uniform_vec4(sc, mp_tprintf(20, "dovi_f%d_%d", c, n), f);
++    }
++
++    GLSLF("s = sig[%d];\n", c);
++    GLSLF("f = s < dovi_at%d_0.w\n"
++          "  ? (s < dovi_at%d_0.y ? (s < dovi_at%d_0.x ? dovi_f%d_0 : dovi_f%d_1)\n"
++          "                       : (s < dovi_at%d_0.z ? dovi_f%d_2 : dovi_f%d_3))\n"
++          "  : (s < dovi_at%d_4.y ? (s < dovi_at%d_4.x ? dovi_f%d_4 : dovi_f%d_5)\n"
++          "                       : (s < dovi_at%d_4.z ? dovi_f%d_6 : dovi_f%d_7));\n",
++          c, c, c, c, c, c, c, c, c, c, c, c, c, c, c);
++    if (p->dovi_mmr) {
++        GLSL(if (f.w > 0.5) {)
++        for (int n = 1; n <= p->dovi_mmr; n++) {
++            if (n < p->dovi_mmr)
++                GLSLF("if (f.w < %d.5)\n", n);
++            GLSLF("s = f.x + dot(dovi_m%d_0.xyz, sig) + dot(dovi_x%d_0, mul)\n"
++                  "  + dot(dovi_m%d_1.xyz, sig * sig) + dot(dovi_x%d_1, mul * mul)\n"
++                  "  + dot(dovi_m%d_2.xyz, sig * sig * sig)\n"
++                  "  + dot(dovi_x%d_2, mul * mul * mul);\n", n, n, n, n, n, n);
++            if (n < p->dovi_mmr)
++                GLSL(else)
++        }
++        GLSL(} else)
++    }
++    GLSL(s = (f.z * s + f.y) * s + f.x;)
++    GLSLF("color[%d] = clamp(s, 0.0, 1.0);\n", c);
++}
++
++// Dolby Vision without an ordinary picture (profile 5): what the three values
++// mean stands in the picture's own metadata. The result is a BT.2020 PQ picture,
++// as an ordinary HDR10 one is after its conversion. The steps and constants are
++// those of libplacebo (pl_shader_dovi_reshape(), pl_shader_decode_color()).
++static void pass_convert_dovi(struct gl_video *p, const struct mp_csp_params *params,
++                              const struct pl_dovi_metadata *dovi)
++{
++    struct gl_shader_cache *sc = p->sc;
++
++    // sets of MMR coefficients: the shader's text only grows during a film
++    int mmr = 0;
++    for (int c = 0; c < 3; c++) {
++        for (int n = 0; n < dovi->comp[c].num_pivots - 1; n++)
++            mmr += dovi->comp[c].method[n] == 1;
++    }
++    while (p->dovi_mmr < mmr)
++        p->dovi_mmr = p->dovi_mmr ? p->dovi_mmr * 2 : 2;
++    p->dovi_mmr = MPMIN(p->dovi_mmr, 24);
++
++    // pass_get_images() makes 1.0 of 255 in 8 bits, 1020 in ten; the metadata
++    // counts in parts of 256 and 1024.
++    float scale = p->ra_format.component_type == RA_CTYPE_FLOAT ? 1.0 : 255 / 256.0;
++
++    float lo[3] = {0, 0, 0}, hi[3] = {1, 1, 1};
++    for (int c = 0; c < 3; c++) {
++        const struct pl_reshape_data *curve = &dovi->comp[c];
++        if (curve->num_pivots) {
++            lo[c] = curve->pivots[0];
++            hi[c] = curve->pivots[curve->num_pivots - 1];
++        }
++    }
++
++    GLSL({)
++    gl_sc_uniform_vec3(sc, "dovi_lo", lo);
++    gl_sc_uniform_vec3(sc, "dovi_hi", hi);
++    GLSLF("vec3 sig = clamp(color.rgb * %.10f, dovi_lo, dovi_hi);\n", scale);
++    GLSL(vec4 mul = vec4(sig.xxy * sig.yzz, sig.x * sig.y * sig.z);)
++    GLSL(vec4 f; float s;)
++    int set = 0;
++    for (int c = 0; c < 3; c++)
++        pass_dovi_curve(p, c, &dovi->comp[c], &set);
++    // (what the shader has room for and this picture does not need)
++    for (int n = set + 1; n <= p->dovi_mmr; n++) {
++        for (int k = 0; k < 3; k++) {
++            gl_sc_uniform_vec4(sc, mp_tprintf(20, "dovi_m%d_%d", n, k), (float[4]){0});
++            gl_sc_uniform_vec4(sc, mp_tprintf(20, "dovi_x%d_%d", n, k), (float[4]){0});
++        }
++    }
++
++    // to L'M'S', to light, to BT.2020, to PQ again
++    struct pl_transform3x3 lms = {.mat = dovi->nonlinear};
++    for (int i = 0; i < 3; i++) {
++        for (int j = 0; j < 3; j++)
++            lms.c[i] -= lms.mat.m[i][j] * dovi->nonlinear_offset[j];
++    }
++    struct pl_matrix3x3 rgb = {{
++        { 3.06441879, -2.16597676,  0.10155818},
++        {-0.65612108,  1.78554118, -0.12943749},
++        { 0.01736321, -0.04725154,  1.03004253},
++    }};
++    pl_matrix3x3_mul(&rgb, &dovi->linear);
++    gl_sc_uniform_mat3(sc, "dovi_lms", true, &lms.mat.m[0][0]);
++    gl_sc_uniform_vec3(sc, "dovi_lms_c", lms.c);
++    gl_sc_uniform_mat3(sc, "dovi_rgb", true, &rgb.m[0][0]);
++    GLSL(const float m1 = 2610.0 / 16384.0;)
++    GLSL(const float m2 = 2523.0 / 32.0;)
++    GLSL(const float c1 = 3424.0 / 4096.0;)
++    GLSL(const float c2 = 2413.0 / 128.0;)
++    GLSL(const float c3 = 2392.0 / 128.0;)
++    GLSL(color.rgb = clamp(dovi_lms * color.rgb + dovi_lms_c, 0.0, 1.0);)
++    GLSL(color.rgb = pow(color.rgb, vec3(1.0 / m2));)
++    GLSL(color.rgb = max(color.rgb - vec3(c1), 0.0) / (vec3(c2) - c3 * color.rgb);)
++    GLSL(color.rgb = pow(color.rgb, vec3(1.0 / m1));)
++    GLSL(color.rgb = pow(max(dovi_rgb * color.rgb, 0.0), vec3(m1));)
++    GLSL(color.rgb = (vec3(c1) + c2 * color.rgb) / (vec3(1.0) + c3 * color.rgb);)
++    GLSL(color.rgb = pow(color.rgb, vec3(m2));)
++    GLSL(})
++
++    // Brightness, contrast, saturation and hue, as they act on an HDR10 picture:
++    // to its YUV and back with them. Without them nothing is changed.
++    struct mp_csp_params own = *params, plain = MP_CSP_PARAMS_DEFAULTS;
++    own.repr.sys = plain.repr.sys = PL_COLOR_SYSTEM_BT_2020_NC;
++    own.repr.levels = plain.repr.levels = PL_COLOR_LEVELS_FULL;
++    own.is_float = false;
++    own.input_bits = own.texture_bits = plain.input_bits = plain.texture_bits = 0;
++    struct pl_transform3x3 m = {0}, back = {0};
++    mp_get_csp_matrix(&own, &m);
++    mp_get_csp_matrix(&plain, &back);
++    if (memcmp(&m, &back, sizeof(m))) {
++        pl_transform3x3_invert(&back);
++        for (int i = 0; i < 3; i++) {
++            for (int j = 0; j < 3; j++)
++                m.c[i] += m.mat.m[i][j] * back.c[j];
++        }
++        pl_matrix3x3_mul(&m.mat, &back.mat);
++        gl_sc_uniform_mat3(sc, "colormatrix", true, &m.mat.m[0][0]);
++        gl_sc_uniform_vec3(sc, "colormatrix_c", m.c);
++        GLSL(color.rgb = mat3(colormatrix) * color.rgb + colormatrix_c;)
++    }
++
++    GLSL(color.a = 1.0;)
++    p->components = 3;
++}
++
+ // yuv conversion, and any other conversions before main up/down-scaling
+ static void pass_convert_yuv(struct gl_video *p)
+ {
+@@ -2566,6 +2743,11 @@
+     if (p->color_swizzle[0])
+         GLSLF("color = color.%s;\n", p->color_swizzle);
+ 
++    if (p->dovi_drawn > 0) {
++        pass_convert_dovi(p, &cparams, (void *)p->image.mpi->dovi->data);
++        return;
++    }
++
+     // Pre-colormatrix input gamma correction
+     if (cparams.repr.sys == PL_COLOR_SYSTEM_XYZ)
+         pass_linearize(p->sc, p->image_params.color.transfer);
+@@ -3223,6 +3405,12 @@
+     if (p->image_params.rotate % 180 == 90)
+         MPSWAP(int, p->texture_w, p->texture_h);
+ 
++    p->dovi_drawn = 0;
++    if (p->image_params.dovi_alone) {
++        bool can = p->image_params.repr.sys == PL_COLOR_SYSTEM_DOLBYVISION;
++        p->dovi_drawn = can && mpi->dovi ? 1 : -1;
++    }
++
+     if (p->dumb_mode)
+         return true;
+ 
+@@ -4540,6 +4728,11 @@
+     ra_hwdec_ctx_load_fmt(&p->hwdec_ctx, devs, params);
+ }
+ 
++int gl_video_dovi_drawn(struct gl_video *p)
++{
++    return p->dovi_drawn;
++}
++
+ struct mp_image_params *gl_video_get_target_params_ptr(struct gl_video *p)
+ {
+     return &p->target_params;
+--- a/video/out/gpu/video.h
++++ b/video/out/gpu/video.h
+@@ -242,6 +242,11 @@
+ struct mp_image *gl_video_get_image(struct gl_video *p, int imgfmt, int w, int h,
+                                     int stride_align, int flags);
+ 
++// The picture that was drawn last: 0 an ordinary one, 1 made for Dolby Vision
++// alone and drawn with its metadata, -1 made so and drawn without (its colors
++// are wrong).
++int gl_video_dovi_drawn(struct gl_video *p);
++
+ struct mp_image_params *gl_video_get_target_params_ptr(struct gl_video *p);
+ 
+ #endif
+--- a/video/out/libmpv.h
++++ b/video/out/libmpv.h
+@@ -75,6 +75,8 @@
+     // Implementation of mpv_render_context_render().
+     int (*render)(struct render_backend *ctx, mpv_render_param *params,
+                   struct vo_frame *frame);
++    // Like gl_video_dovi_drawn(). Optional.
++    int (*dovi_drawn)(struct render_backend *ctx);
+     // Free all data in ctx->priv.
+     void (*destroy)(struct render_backend *ctx);
+ };
+--- a/video/out/opengl/common.c
++++ b/video/out/opengl/common.c
+@@ -141,6 +141,7 @@
+             DEF_FN(Uniform1f),
+             DEF_FN(Uniform2f),
+             DEF_FN(Uniform3f),
++            DEF_FN(Uniform4f),
+             DEF_FN(Uniform1i),
+             DEF_FN(UniformMatrix2fv),
+             DEF_FN(UniformMatrix3fv),
+--- a/video/out/vo_libmpv.c
++++ b/video/out/vo_libmpv.c
+@@ -499,6 +499,16 @@
+     return r;
+ }
+ 
++// Whether the picture drawn last was made for Dolby Vision alone (profile 5):
++// 0 no, 1 yes and it was drawn with its metadata, -1 yes and it was drawn
++// without, so that its colors are wrong. To be called where
++// mpv_render_context_render() may be called.
++MPV_EXPORT int ahv_dovi_drawn(mpv_render_context *ctx);
++int ahv_dovi_drawn(mpv_render_context *ctx)
++{
++    return ctx->renderer->fns->dovi_drawn ? ctx->renderer->fns->dovi_drawn(ctx->renderer) : 0;
++}
++
+ static bool draw_frame(struct vo *vo, struct vo_frame *frame)
+ {
+     struct vo_priv *p = vo->priv;

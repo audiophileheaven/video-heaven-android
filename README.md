@@ -6,11 +6,11 @@ An audiophile video player for Android, made for the films and music videos on y
 
 *Picture: Dance Gavin Dance, "Need Money" (Tree City Sessions), official video.*
 
-**This is the source of version 0.6.0, a test version,** for Android 10 and newer. [What does not work yet](#what-does-not-work-yet) is written down below; please tell us what else you find.
+**This is the source of version 0.6.2, a test version,** for Android 10 and newer. [What does not work yet](#what-does-not-work-yet) is written down below; please tell us what else you find.
 
 ## What It Does
 
-- **Smooth motion, if you like:** new pictures between the film's own, up to 120 a second. Off until you choose it (More, Motion). When it is too much for a phone it does less by itself, and says so.
+- **Smooth motion, if you like:** new pictures between the film's own, up to 120 a second. Off until you choose it (More, Motion). It finds the sharpest picture your phone can hold; when it is too much, it does less by itself, and says so.
 - **Plays what the phone itself may not:** MKV, MP4, WebM, AVI, MOV, TS and WMV, with H.264, HEVC, AV1, VP9 and older pictures, and with DTS, AC-3 and TrueHD sound.
 - **Old television without comb lines.** The player looks at a few pictures of a video and finds out by itself whether it is interlaced. Films that are not are left alone.
 - **Subtitles with their own look:** SRT, ASS, SSA and VTT, inside the film or as files beside it, with size, style and delay to choose.
@@ -33,9 +33,9 @@ For a computer there is the [Audiophile Heaven Video Player](https://github.com/
 
 ## What Does Not Work Yet
 
-- **Dolby Vision, profile 5** (the kind made for streaming) has wrong colours, mostly green. The app says so when such a film begins. Other kinds show the ordinary HDR picture they carry.
+- **Films made for Dolby Vision alone** (profile 5, the kind made for streaming) have their right colours, but they are decoded without the phone's own chip: the colours need the numbers that come with each picture, and Android's decoders do not hand those over. A 4K film may be too much for a slower phone; the app says so when pictures get lost. Other kinds of Dolby Vision show the ordinary HDR picture they carry. (Dolby Vision is a trademark of Dolby Laboratories, who have nothing to do with this app and have not tested it.)
 - **HDR screens.** HDR films play, but always converted to ordinary range. Nothing is sent to the screen as HDR.
-- **Smooth motion** needs OpenGL ES 3.1; a phone without it does not offer it. If it is too much for a phone, it does less by itself and says so.
+- **Smooth motion** needs OpenGL ES 3.1; a phone without it does not offer it, nor one whose graphics make nothing of it (the app looks). Where something comes out from behind something else, edges can still look unclean for a moment.
 - **The first time with a USB DAC:** headphones on the table, please, not on the head. DACs differ, and our driver begins quietly on purpose.
 - DVD and Blu-ray menus, and addresses on the internet. It is made for files.
 - The words in the app are English only.
@@ -63,7 +63,7 @@ Then say where Android's tools and the JDK are, and build:
     export AHV_FETCH=1
     ./build.sh
 
-`AHV_FETCH=1` lets it download the sources of mpv, FFmpeg and nine other libraries from their own projects; each is checked against `native/SHA256SUMS`. If you would rather have them from us, all in one file: unpack `heaven-video-0.6.0-sources.tar`, which lies beside this version's release, put its folder `native/dl` into `native` here, and leave `AHV_FETCH` out.
+`AHV_FETCH=1` lets it download the sources of mpv, FFmpeg and nine other libraries from their own projects; each is checked against `native/SHA256SUMS`. If you would rather have them from us, all in one file: unpack `heaven-video-0.6.2-sources.tar`, which lies beside this version's release, put its folder `native/dl` into `native` here, and leave `AHV_FETCH` out.
 
 The app is then in `android/app/build/outputs/apk/release`. Android installs it once it is aligned and signed with a key of your own (both tools are in `$ANDROID_HOME/build-tools/36.1.0`):
 

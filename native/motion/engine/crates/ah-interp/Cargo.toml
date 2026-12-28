@@ -8,7 +8,7 @@ rust-version.workspace = true
 
 [features]
 # the C interface, include/ah_interp.h: a player that is not Rust (the phone's).
-#   cargo rustc -p ah-interp --lib --release --no-default-features --features capi --crate-type cdylib --target aarch64-linux-android
+#   cargo rustc -p ah-interp --lib --profile capi --no-default-features --features capi --crate-type cdylib --target aarch64-linux-android
 capi = []
 
 [dependencies]

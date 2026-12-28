@@ -26,6 +26,9 @@ another unpacking and another build. Each one is LGPL like the source it changes
 - `mpv-03-es-compute`: compute shaders work under OpenGL ES (Clarity, `shaders/README.md`), and a paused picture is kept in 8 bits.
 - `mpv-04-frame-second`: `ahv_next_second()`, which second of the film the next picture belongs to. For whoever holds several pictures at a time.
 - `mpv-05-film-colours`: the colours a Matroska or WebM file names reach the decoder.
+- `mpv-06-dolby-vision`: films made for Dolby Vision alone (profile 5) are converted with the numbers that come with each picture, and go to the software decoder, which hands them over (`--hwdec-dovi-alone=no`); `ahv_dovi_drawn()`
+  says whether the picture on the screen was drawn so.
+- `mpv-07-far-behind`: when such a film is too much for the processor, its decoder leaves pictures out, so that the picture stays with the sound.
 - `ffmpeg-01-film-colours`: FFmpeg's MediaCodec part tells Android the film's colours before it opens the decoder, and the film's word goes before Android's answer. Without it Android guesses by size, BT.2020 for anything
   3840 wide, and ordinary 4K films come out too red wherever the decoder does not read the film's header.
 

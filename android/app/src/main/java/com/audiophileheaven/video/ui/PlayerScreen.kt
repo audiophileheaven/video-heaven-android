@@ -592,7 +592,7 @@ private fun Card(player: Player, alpha: () -> Float, modifier: Modifier) {
                 "Video" to if (v == null) none else buildString {
                     append("${v.codec} ${v.width}×${v.height}")
                     if (v.fps > 0) append(", ${Names.fps(v.fps)} fps")
-                    if (v.wrongColours) append(", Dolby Vision 5: colours not right yet")
+                    if (v.dolby > 0) append(", Dolby Vision ${v.dolby}" + if (v.wrongColours) ": colours not right" else "")
                     else if (v.hdr.ordinal > 0) append(if (v.hdr.ordinal == 1) ", HDR10" else ", HLG")
                 },
                 "Decoder" to if (v == null || v.decoder.isEmpty()) none else (if (v.hardware) "Hardware" else "Software") + (if (v.decoder == "software") "" else " · ${v.decoder}") + if (v.note.isNotEmpty()) " (${v.note})" else "",
@@ -605,16 +605,22 @@ private fun Card(player: Player, alpha: () -> Float, modifier: Modifier) {
                 },
                 "Output" to "${out.name} · Android's mixer",
                 if (look.look == Clarity.ORIGINAL) null else "Clarity" to look.look.word + (player.enlarged().let { if (it > 0) ", shown ${String.format(java.util.Locale.ROOT, "%.2f", it)} times its size" else "" }),
-                player.compositor.value?.smooth?.takeIf { it.ready && it.rate > 0 }?.let { m ->
-                    "Motion" to "${m.rate} a second" + (player.moved?.let { r -> ", ${((r["made"] as? Double ?: 0.0) * 100).toInt()} % made, ${String.format(java.util.Locale.ROOT, "%.1f", r["gpu_ms"] as? Double ?: 0.0)} ms a beat" } ?: "")
-                },
             )
-            for ((k, t) in rows) Row {
-                Txt(k, Type.meta, Tok.muted, Modifier.width(66.dp), maxLines = 1)
-                Txt(t, Type.mono, Tok.soft, maxLines = 2)
+            // (the names grow with the letters somebody has chosen on the phone, or they would be cut off)
+            val name = Modifier.width(66.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.6f))
+            for ((n, row) in rows.withIndex()) {
+                Row {
+                    Txt(row.first, Type.meta, Tok.muted, name, maxLines = 1)
+                    Txt(row.second, Type.mono, Tok.soft, maxLines = 2)
+                }
+                // (always there while 60 or 120 is chosen: what is made, or why nothing is. Second, so that it stays above the bar in the largest letters too)
+                if (n == 0 && player.settings.now.collectAsState().value.motion > 0 && player.canMove) Row {
+                    Txt("Motion", Type.meta, Tok.muted, name, maxLines = 1)
+                    Moves(player)
+                }
             }
             Row {
-                Txt("Render", Type.meta, Tok.muted, Modifier.width(66.dp), maxLines = 1)
+                Txt("Render", Type.meta, Tok.muted, name, maxLines = 1)
                 Counts(player)
             }
         }
@@ -628,6 +634,21 @@ private fun Counts(player: Player) {
     var now by remember { mutableStateOf(words()) }
     LaunchedEffect(Unit) { while (true) { delay(1_000); now = words() } }
     Txt(now, Type.mono, Tok.soft, maxLines = 2)
+}
+
+/** The same for smooth motion, from the engine's own count; it stands still while the film does. */
+@Composable
+private fun Moves(player: Player) {
+    val now by player.motion.collectAsState()
+    val state by player.engine.collectAsState()
+    var made by remember { mutableStateOf(player.motionMade) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_000)
+            if (!player.core.state.value.paused) made = player.motionMade
+        }
+    }
+    Txt(com.audiophileheaven.video.play.Ease.card(now, state, player.filmRate, made), Type.mono, Tok.soft, maxLines = 2)
 }
 
 fun khz(r: Int): String = if (r % 1000 == 0) "${r / 1000}" else String.format(java.util.Locale.ROOT, "%.1f", r / 1000f)

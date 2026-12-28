@@ -71,8 +71,8 @@ class Care {
         private const val MOST = 2
 
         /** Said once when less is drawn from now on. */
-        fun said(before: Clarity, now: Now): String = when (now.why) {
-            Why.LATE -> "${before.word} is too much for this film here: now ${now.look.word}"
+        fun said(before: Clarity, now: Now, moving: Boolean = false): String = when (now.why) {
+            Why.LATE -> "${before.word} is too much ${if (moving) "beside smooth motion" else "for this film"} here: now ${now.look.word}"
             Why.WARM -> "The phone gets warm: the picture is now ${now.look.word}"
             Why.SAVER -> "Battery saver: the picture is Original until it is off"
             Why.CANNOT -> "This phone's graphics do not draw ${before.word}: now ${now.look.word}"

@@ -168,6 +168,11 @@ class MainActivity : ComponentActivity() {
             if (i.hasExtra("speed")) player.setSpeed(i.getFloatExtra("speed", 1f))
             if (i.hasExtra("stubborn")) player.stubborn = i.getBooleanExtra("stubborn", false)
             if (i.hasExtra("motion")) player.pickMotion(i.getIntExtra("motion", 0))
+            // (what the motion's engine is said to have counted: "level:2;reason:frames dropped;dropped:4"; "off": its own numbers again)
+            i.getStringExtra("counts")?.let { w -> player.said = if (w == "off") null else w.split(';').associate { x -> x.substringBefore(':') to x.substringAfter(':').let { v -> v.toDoubleOrNull() ?: v } } }
+            // (one step held by hand, as the trial's row does it: "60 1080"; "off": by itself)
+            i.getStringExtra("held")?.let { w -> player.tryMotion(com.audiophileheaven.video.play.Ease.First.SMALLER, w.split(' ').mapNotNull(String::toIntOrNull).takeIf { it.size == 2 }?.let { com.audiophileheaven.video.play.Step(it[0], it[1]) }) }
+            if (i.hasExtra("sixty")) player.tryMotion(if (i.getBooleanExtra("sixty", false)) com.audiophileheaven.video.play.Ease.First.SIXTY else com.audiophileheaven.video.play.Ease.First.SMALLER, null)
             i.getStringExtra("comb")?.let { player.combs.pick(com.audiophileheaven.video.play.Deinterlacing.valueOf(it)) }
             if (i.getBooleanExtra("swap", false)) player.combs.swap()
             if (i.getBooleanExtra("toowoven", false)) player.combs.lighter()
@@ -182,6 +187,7 @@ class MainActivity : ComponentActivity() {
             i.getStringExtra("pretend")?.let { player.own.pretend(it != "off", when (it) { "small" -> 0; "refuses" -> 2; else -> 1 }, i.getIntExtra("stands", 0).toDouble()) }
             if (i.hasExtra("own")) player.settings.change { it.copy(ownDriver = i.getBooleanExtra("own", false)) }
             if (i.hasExtra("level")) player.own.setLevel(i.getIntExtra("level", 50) / 100f)
+            if (i.hasExtra("slowback")) player.own.slowForTest = i.getIntExtra("slowback", 0).toLong()
             i.getStringExtra("dac")?.let { android.util.Log.i("ahv-own", "test: ${player.own.pretendDo(it.takeIf { w -> w != "unplug" })}") }
             // (what a screen says of itself need not be what it takes: DeX's monitor says 60 while the beat is the phone's own panel's)
             if (i.hasExtra("claims")) player.compositor.value?.refresh = i.getIntExtra("claims", 60).toFloat()
@@ -190,6 +196,10 @@ class MainActivity : ComponentActivity() {
             if (i.hasExtra("hold")) ui.stay = i.getBooleanExtra("hold", false)
             i.getStringExtra("volume")?.let { player.pretendForTest(if (it == "off") "" else it) }
             i.getStringExtra("mpvlog")?.let(player::mpvLogForTest)
+            if (i.hasExtra("paused")) player.core.setPaused(i.getBooleanExtra("paused", true))
+            if (i.hasExtra("card")) player.settings.change { it.copy(card = i.getBooleanExtra("card", false)) }
+            i.getStringExtra("clarity")?.let { player.pickClarity(com.audiophileheaven.video.core.Clarity.valueOf(it)) }
+            if (i.hasExtra("seek")) player.core.seek(i.getIntExtra("seek", 0).toLong(), com.audiophileheaven.video.core.SeekTo.EXACT)
         }
         when (i?.action) {
             Intent.ACTION_VIEW -> i.data?.let { openUri(it, keep = false) }
@@ -214,27 +224,30 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Emulator tests: the sound's place as mpv says it. Not waited for long: while a film opens mpv may wait for this very thread to give it a window. */
-    private fun heard(): String? = (player.core as? com.audiophileheaven.video.core.mpv.MpvCore)?.let { c ->
-        val f = java.util.concurrent.FutureTask { c.option("audio-pts") }
-        Thread(f).start()
-        runCatching { f.get(300, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrNull()
+    private fun heard(): String? = (player.core as? com.audiophileheaven.video.core.mpv.MpvCore)?.let { c -> aside(300) { c.option("audio-pts") } }
+
+    private fun <T> aside(ms: Long, f: () -> T): T? = java.util.concurrent.FutureTask { f() }.let { t ->
+        Thread(t).start()
+        runCatching { t.get(ms, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrNull()
     }
 
     /** `adb shell dumpsys activity <this activity>`: the player's state in one line, for the emulator tests. */
     override fun dump(prefix: String, fd: java.io.FileDescriptor?, w: java.io.PrintWriter, args: Array<out String>?) {
-        if (!BuildConfig.DEBUG) return super.dump(prefix, fd, w, args)
+        // (the trial tells its numbers to whoever holds the phone on a cable, nothing else; the app that is given out tells nothing)
+        if (!BuildConfig.DEBUG && !(BuildConfig.TRIAL && args?.contains("numbers") == true)) return super.dump(prefix, fd, w, args)
         // (what mpv itself says, while something hangs)
-        if (args?.contains("mpv") == true) return w.println("AHV-MPV " + player.mpvForTest())
+        if (args?.contains("mpv") == true) return w.println("AHV-MPV " + aside(3_000) { player.mpvForTest() })
+        if (args?.contains("numbers") == true) return w.println("AHV-NUMBERS\n" + if (args.contains("all")) player.numbers.text() else player.numbers.head())
         val s = player.core.state.value
         val p = player.playing.value
         w.println(
             "AHV file=${p.item?.source?.name} n=${p.index + 1}/${p.items.size} phase=${s.phase} paused=${s.paused} pos=${player.core.positionMs()} dur=${s.durationMs} seeking=${s.seeking} waiting=${s.waiting} " +
                 "speed=${s.speed} vol=${"%.3f".format(player.volume())} light=${ui.brightness} fill=${player.settings.value.fill} controls=${ui.controls} panel=${ui.panel} locked=${ui.locked} pill=${ui.pill} says=${ui.pill?.let(ui::pillWords)?.replace(' ', '_')} small=$small " +
-                "decoder=${s.video?.decoder} fps=${s.video?.fps} rate=${s.video?.rate} ${player.combs.forTest()} hdr=${s.video?.hdr} shown=${s.shown} dropped=${s.dropped} subs=${s.tracks.firstOrNull { it.selected && it.kind.name == "SUBTITLE" }?.let { it.file ?: it.id }} " +
+                "decoder=${s.video?.decoder} fps=${s.video?.fps} rate=${s.video?.rate} ${player.combs.forTest()} hdr=${s.video?.hdr} dolby=${s.video?.dolby}/${(player.core as? com.audiophileheaven.video.core.mpv.MpvCore)?.numbered} wrong=${s.video?.wrongColours} core=${player.core.name} shown=${s.shown} dropped=${s.dropped} subs=${s.tracks.firstOrNull { it.selected && it.kind.name == "SUBTITLE" }?.let { it.file ?: it.id }} " +
                 "sound=${s.tracks.firstOrNull { it.selected && it.kind.name == "AUDIO" }?.id} audio=${s.audio?.codec} cues=${player.core.cues(player.core.positionMs() - player.subDelay()).joinToString("|") { it.text.replace('\n', ' ') }} " +
                 "delay=${player.store.outputDelay(player.outputs.now.value.key)} subdelay=${player.subDelay()} err=${s.error} note=${s.soundNote} ${player.own.forTest()} orient=$askedTurn glframes=${player.compositor.value?.frames} " +
                 player.compositor.value?.let { c -> listOf("up" to c.glazed, "bare" to c.bare).joinToString(" ") { (n, x) -> "$n.n=${x.pictures} $n.ms=${x.ns / 1_000_000} $n.wait=${x.waitNs / 1_000_000} $n.max=${x.slowest / 1_000_000} $n.extra=${x.extra} $n.blurs=${x.blurs}" } + " plain=${c.plain}" } +
-                (if (!player.canMove) "" else player.compositor.value?.let { c -> " motion=${player.engine.value}/${c.smooth?.rate} beat=${c.smooth?.period} spare=${c.spare} wished=${c.wished} heard=${heard()} report=${c.smooth?.report}" }.orEmpty())
+                (if (!player.canMove) "" else player.compositor.value?.let { c -> " motion=${player.engine.value}/${c.smooth?.rate} lines=${player.motion.value.lines} clarity=${player.clarity.value.look} why=${player.motion.value.why} stands=${c.stands.first}x${c.stands.second} draws=${player.draws.value} beat=${c.smooth?.period} spare=${c.spare} wished=${c.wished} heard=${heard()} report=${c.smooth?.report}" }.orEmpty())
         )
     }
 
@@ -366,8 +379,15 @@ class MainActivity : ComponentActivity() {
 
     // ---- keys: keyboards, remotes, the phone's own ----
 
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+        player.touchedAt = android.os.SystemClock.elapsedRealtime()
+        return super.dispatchTouchEvent(e)
+    }
+
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val here = player.playing.value.item != null && !small && !settingsOpen
+        // (Android gives a pause key to whoever played SOUND last, so a film without any never got it. With sound all is as Android does it)
+        if (here && e.keyCode in MEDIA && player.silent && player.session.control?.dispatchMediaButtonEvent(e) == true) return true
         if (here && e.keyCode in intArrayOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN)) {
             if (e.action == KeyEvent.ACTION_DOWN) ui.volumeKey(e.keyCode == KeyEvent.KEYCODE_VOLUME_UP)
             return true
@@ -375,6 +395,11 @@ class MainActivity : ComponentActivity() {
         if (here && !ui.locked && e.action == KeyEvent.ACTION_DOWN && key(e)) return true
         return super.dispatchKeyEvent(e)
     }
+
+    private val MEDIA = intArrayOf(
+        KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP,
+        KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND,
+    )
 
     private fun key(e: KeyEvent): Boolean {
         val open = ui.panel != null

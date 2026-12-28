@@ -28,6 +28,9 @@ fun mpvCore(app: Application): MpvCore? {
             options = listOf(
                 "ao" to "audiotrack,aaudio", "audio-channels" to "auto-safe",
                 "gpu-context" to "auto", "opengl-es" to "yes",
+                // (our own option: a film made for Dolby Vision alone is decoded without the phone's chip, whatever was chosen. The chip does not hand over the numbers that come
+                // with each picture, and without them everything is green)
+                "hwdec-dovi-alone" to "no",
                 "sub-font" to "sans-serif", "embeddedfonts" to "yes",
                 // (what the graphics driver made of a shader is kept: the second time a look begins at once)
                 "gpu-shader-cache-dir" to File(app.cacheDir, "shaders").apply { mkdirs() }.path,

@@ -64,6 +64,7 @@ import com.audiophileheaven.video.play.Care
 import com.audiophileheaven.video.play.Combs
 import com.audiophileheaven.video.play.Deinterlacing
 import com.audiophileheaven.video.play.Ease
+import com.audiophileheaven.video.play.Step
 import com.audiophileheaven.video.play.Item
 import com.audiophileheaven.video.play.Keep
 import com.audiophileheaven.video.play.Player
@@ -229,7 +230,11 @@ private fun LevelRow(name: String, value: () -> Float, words: String, ui: Player
     Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Txt(name, Type.word, Tok.soft, Modifier.clearAndSetSemantics { })
         Slider(value, name, { words }, Modifier.weight(1f).height(48.dp).padding(horizontal = 14.dp), onStart = { ui.holding = true; onTouch() }, onMove = onMove, onEnd = { ui.holding = false; ui.wake() }, scrolls = true)
-        if (onOwn == null) Txt(words, Type.choice, Tok.text, maxLines = 1)
+        // (as wide as "100 %" always: the bar beside it must not grow or shrink under a finger)
+        if (onOwn == null) Box(contentAlignment = Alignment.CenterEnd) {
+            Txt("100 %", Type.choice, androidx.compose.ui.graphics.Color.Transparent, Modifier.clearAndSetSemantics { }, maxLines = 1)
+            Txt(words, Type.choice, Tok.text, maxLines = 1)
+        }
         else Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Tok.quiet).press("$name as the phone has it", onClick = onOwn).heightIn(min = 48.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Txt(words, Type.choice, Tok.text, maxLines = 1) }
     }
 }
@@ -292,9 +297,9 @@ private fun Subs(player: Player, doors: PlayerDoors) {
 private val SIZES = listOf(0.85f, 1f, 1.2f, 1.4f)
 
 @Composable
-fun ChoiceRow(name: String, words: List<String>, on: Int, hint: String = "", room: List<String> = emptyList(), onPick: (Int) -> Unit) {
+fun ChoiceRow(name: String, words: List<String>, on: Int, hint: String = "", room: List<String> = emptyList(), chosen: Int = on, onPick: (Int) -> Unit) {
     Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)) {
-        BesideOrUnder(name) { Segments(words, on, what = name, onPick = onPick) }
+        BesideOrUnder(name) { Segments(words, on, what = name, chosen = chosen, onPick = onPick) }
         // ([room]: every hint this one can turn into; then nothing under it moves when it does)
         if (room.isNotEmpty()) Note(hint, room, Modifier.padding(top = 5.dp, bottom = 2.dp))
         else if (hint.isNotEmpty()) Txt(hint, Type.hint, Tok.muted, Modifier.padding(top = 5.dp, bottom = 2.dp))
@@ -323,8 +328,21 @@ private fun More(player: Player, ui: PlayerState, doors: PlayerDoors) {
     if (player.canMove) {
         val now by player.motion.collectAsState()
         val state by player.engine.collectAsState()
-        val screen = remember { player.screenRates().maxOrNull() ?: 60f }
-        ChoiceRow("Motion", Ease.CHOICES.map { if (it == 0) "As filmed" else "$it" }, Ease.CHOICES.indexOf(c.motion), Ease.line(c.motion, now, state, player.filmRate, screen, player.motionRefused), Ease.notes(screen)) { player.pickMotion(Ease.CHOICES[it]) }
+        val draws by player.draws.collectAsState()
+        val screen = if (draws > 0) draws else remember { player.screenDraws }
+        // (lit is what runs now; what was chosen keeps an outline while the phone does less)
+        ChoiceRow(
+            "Motion", Ease.CHOICES.map { if (it == 0) "As filmed" else "$it" }, Ease.CHOICES.indexOf(Ease.lit(c.motion, now, state)), Ease.line(c.motion, now, state, player.filmRate, screen, player.motionRefused),
+            Ease.notes(screen), Ease.CHOICES.indexOf(c.motion),
+        ) { player.pickMotion(Ease.CHOICES[it]) }
+        if (com.audiophileheaven.video.BuildConfig.TRIAL && c.motion > 0) {
+            val steps = listOf(null, Step(120, Step.FULL), Step(120), Step(120, Step.SMALLER))
+            var held by remember { mutableStateOf(player.tried) }
+            ChoiceRow("Trial: held at", listOf("By itself", "Full", "Less", "Smaller"), steps.indexOf(held), "To compare: the same scene, once each. By itself: the phone finds its own.") {
+                held = steps[it]
+                player.tryMotion(Ease.First.SMALLER, steps[it])
+            }
+        }
     }
     LevelRow("Brightness", { ui.brightness ?: doors.light() }, ui.brightness?.let { "${Math.round(it * 100)} %" } ?: "Phone's", ui, onOwn = { ui.ownLight() }) { ui.lightTo(it, doors.light()) }
     Hairline()

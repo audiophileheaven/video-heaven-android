@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.OverscrollFactory
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -286,17 +287,18 @@ fun PlayButton(playing: Boolean, size: Dp, glyph: Dp, modifier: Modifier = Modif
     }
 }
 
-/** One quiet track, the choice in use on the lighter surface. The surface travels to a new choice on its spring. */
+/** One quiet track, the choice in use on the lighter surface. The surface travels to a new choice on its spring. [chosen]: what was chosen, where something else is in use now: it keeps an outline. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Segments(words: List<String>, on: Int, modifier: Modifier = Modifier, what: String = "", beside: Dp = if (words.size > 5) 7.dp else 11.dp, onPick: (Int) -> Unit) {
+fun Segments(words: List<String>, on: Int, modifier: Modifier = Modifier, what: String = "", chosen: Int = on, beside: Dp = if (words.size > 5) 7.dp else 11.dp, onPick: (Int) -> Unit) {
     Box(modifier.selectableGroup().clip(RoundedCornerShape(10.dp)).background(Tok.quiet).padding(3.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             words.forEachIndexed { i, w ->
                 val plate by animateColorAsState(if (i == on) Tok.sel else Tok.sel.copy(alpha = 0f), tween(Motion.GLIDE_MS, easing = Motion.glide), label = "seg")
                 val ink by animateColorAsState(if (i == on) Tok.text else Tok.soft, tween(Motion.GLIDE_MS, easing = Motion.glide), label = "ink")
+                val ring by animateColorAsState(if (i == chosen && i != on) Tok.muted else Tok.muted.copy(alpha = 0f), tween(Motion.GLIDE_MS, easing = Motion.glide), label = "ring")
                 Box(
-                    Modifier.clip(RoundedCornerShape(8.dp)).background(plate).press(if (what.isEmpty()) w else "$what: $w", role = Role.RadioButton, said = { selected = i == on }) { onPick(i) }.defaultMinSize(44.dp, 42.dp).padding(horizontal = beside),
+                    Modifier.clip(RoundedCornerShape(8.dp)).background(plate).border(1.dp, ring, RoundedCornerShape(8.dp)).press(if (what.isEmpty()) w else "$what: $w", role = Role.RadioButton, said = { selected = i == chosen }) { onPick(i) }.defaultMinSize(44.dp, 42.dp).padding(horizontal = beside),
                     contentAlignment = Alignment.Center,
                 ) { Txt(w, Type.choice, ink, maxLines = 1) }
             }

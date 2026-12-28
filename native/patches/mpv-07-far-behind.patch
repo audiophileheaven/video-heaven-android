@@ -1,0 +1,181 @@
+mpv 0.42.0, changed for the Audiophile Heaven Video Player (28 Dec 2026). Licence of this change: LGPL-2.1-or-later, like
+the files it changes. Needs mpv-06-dolby-vision.patch.
+
+Films made for Dolby Vision alone are decoded in software. Where the decoder is too slow for good, --framedrop=vo leaves out
+drawing but not decoding, and the picture falls further and further behind the sound. For these films only: late, the decoder
+leaves out what no other picture needs (as with --framedrop=decoder+vo); half a second and more behind for a whole second,
+and not catching up, it leaves out everything up to the next key picture, if one can still come before the end. The sound goes on.
+
+--- a/filters/f_decoder_wrapper.c
++++ b/filters/f_decoder_wrapper.c
+@@ -234,6 +234,13 @@
+     bool pts_reset;
+     int attempt_framedrops; // try dropping this many frames
+     int dropped_frames; // total frames _probably_ dropped
++    // For mp_decoder_wrapper_far_behind():
++    double late_from;   // since when the frames are late,
++    double late_by;     // and how much they were then
++    double skip_until;  // no packet before the first key frame from here on
++    double skipped_to;  // where that key frame was
++    double last_key;    // the key frame read last,
++    double key_gap;     // and the longest way from one to the next so far
+     int extra_hw_frames; // extra surfaces retained outside the decoder
+ 
+     // --- Decoder group.
+@@ -344,6 +351,8 @@
+     p->pts_reset = false;
+     p->attempt_framedrops = 0;
+     p->dropped_frames = 0;
++    p->late_from = p->skip_until = p->skipped_to = MP_NOPTS_VALUE;
++    p->last_key = MP_NOPTS_VALUE;
+     mp_mutex_unlock(&p->cache_lock);
+ 
+     p->coverart_returned = 0;
+@@ -565,6 +574,45 @@
+     mp_mutex_unlock(&p->cache_lock);
+ }
+ 
++void mp_decoder_wrapper_far_behind(struct mp_decoder_wrapper *d, double pts,
++                                   double behind, double max_gap, double left)
++{
++    struct priv *p = d->f->priv;
++    mp_mutex_lock(&p->cache_lock);
++    // (a frame from before the last skip can still be on its way to the screen)
++    bool waits = p->skip_until != MP_NOPTS_VALUE ||
++                 (p->skipped_to != MP_NOPTS_VALUE && pts <= p->skipped_to);
++    // (where the next key frame may be far away or never come, late is better:
++    // so also when the file may end before it, and the last frame would stand)
++    bool can = p->key_gap > 0 && p->key_gap <= max_gap && p->key_gap < left;
++    if (behind < 0.5 || waits || !can) {
++        p->late_from = MP_NOPTS_VALUE;
++    } else if (p->late_from == MP_NOPTS_VALUE) {
++        p->late_from = pts;
++        p->late_by = behind;
++    } else if (pts - p->late_from >= 1.0) {
++        if (behind > p->late_by * 2 / 3) {
++            p->skip_until = pts;
++            p->late_from = MP_NOPTS_VALUE;
++        } else {
++            // it was held up, and is catching up by itself
++            p->late_from = pts;
++            p->late_by = behind;
++        }
++    }
++    mp_mutex_unlock(&p->cache_lock);
++}
++
++bool mp_decoder_wrapper_skips(struct mp_decoder_wrapper *d, double pts)
++{
++    struct priv *p = d->f->priv;
++    mp_mutex_lock(&p->cache_lock);
++    bool res = p->skip_until != MP_NOPTS_VALUE ||
++               (p->skipped_to != MP_NOPTS_VALUE && pts < p->skipped_to);
++    mp_mutex_unlock(&p->cache_lock);
++    return res;
++}
++
+ int mp_decoder_wrapper_get_frames_dropped(struct mp_decoder_wrapper *d)
+ {
+     struct priv *p = d->f->priv;
+@@ -997,6 +1045,39 @@
+     struct demux_packet *packet =
+         p->packet.type == MP_FRAME_PACKET ? p->packet.data : NULL;
+ 
++    // Too far behind the sound: on to a later key frame, the decoder starts anew.
++    if (packet && p->codec->dv_alone) {
++        mp_mutex_lock(&p->cache_lock);
++        double until = p->skip_until;
++        bool here = until != MP_NOPTS_VALUE && packet->keyframe &&
++                    (packet->pts == MP_NOPTS_VALUE || packet->pts >= until);
++        if (packet->keyframe && packet->pts != MP_NOPTS_VALUE) {
++            if (p->last_key != MP_NOPTS_VALUE)
++                p->key_gap = MPMAX(p->key_gap, packet->pts - p->last_key);
++            p->last_key = packet->pts;
++        }
++        if (here) {
++            p->skipped_to = MPMAX(packet->pts, until);
++            p->skip_until = MP_NOPTS_VALUE;
++        } else if (until != MP_NOPTS_VALUE) {
++            p->dropped_frames++;
++        }
++        mp_mutex_unlock(&p->cache_lock);
++
++        if (until != MP_NOPTS_VALUE) {
++            if (here) {
++                // (after a reset it asks for data anew: this packet waits for it)
++                MP_VERBOSE(p, "Too far behind: went on at the key frame at %f.\n",
++                           packet->pts);
++                mp_filter_reset(p->decoder->f);
++            } else {
++                mp_frame_unref(&p->packet);
++            }
++            mp_filter_internal_mark_progress(p->decf);
++            return;
++        }
++    }
++
+     // For video framedropping, including parts of the hr-seek logic.
+     if (p->decoder->control) {
+         double start_pts = p->start_pts;
+--- a/filters/f_decoder_wrapper.h
++++ b/filters/f_decoder_wrapper.h
+@@ -49,6 +49,17 @@
+ 
+ // Legacy decoder framedrop control.
+ void mp_decoder_wrapper_set_frame_drops(struct mp_decoder_wrapper *d, int num);
++
++// The frame just shown is this many seconds behind the sound, which is at pts.
++// If it stays so (half a second and more for a second, and it does not catch
++// up), nothing is decoded before the first key frame at or after pts. Only where
++// key frames come at least every max_gap seconds, and one more can come in the
++// seconds that are left.
++void mp_decoder_wrapper_far_behind(struct mp_decoder_wrapper *d, double pts,
++                                   double behind, double max_gap, double left);
++// That goes on: no frame after the one at pts has come out of it yet.
++bool mp_decoder_wrapper_skips(struct mp_decoder_wrapper *d, double pts);
++
+ int mp_decoder_wrapper_get_frames_dropped(struct mp_decoder_wrapper *d);
+ 
+ double mp_decoder_wrapper_get_container_fps(struct mp_decoder_wrapper *d);
+--- a/player/video.c
++++ b/player/video.c
+@@ -354,11 +354,24 @@
+ static void check_framedrop(struct MPContext *mpctx, struct vo_chain *vo_c)
+ {
+     struct MPOpts *opts = mpctx->opts;
++    // Dolby Vision without an ordinary picture may have nothing but the software
++    // decoder (--hwdec-dovi-alone=no), and be too much for it from start to end.
++    bool alone = vo_c->track && vo_c->track->stream && mpctx->play_dir > 0 &&
++                 vo_c->track->stream->codec->dv_alone;
+     // check for frame-drop:
+     if (mpctx->video_status == STATUS_PLAYING && !mpctx->paused &&
+         mpctx->audio_status == STATUS_PLAYING && !ao_untimed(mpctx->ao) &&
+-        vo_c->track && vo_c->track->dec && (opts->frame_dropping & 2))
++        vo_c->track && vo_c->track->dec && ((opts->frame_dropping & 2) || alone))
+     {
++        if (alone) {
++            // (handle_new_frame() takes 5 seconds for a jump in such files)
++            double max_gap = mpctx->demuxer->ts_resets_possible ? 3 : 12;
++            double sound = mpctx->video_pts + mpctx->last_av_difference;
++            double end = get_time_length(mpctx);
++            mp_decoder_wrapper_far_behind(vo_c->track->dec, sound,
++                mpctx->last_av_difference, max_gap,
++                end > 0 ? get_start_time(mpctx, 1) + end - sound : INFINITY);
++        }
+         float fps = vo_c->filter->container_fps;
+         // it's a crappy heuristic; avoid getting upset by incorrect fps
+         if (fps <= 20 || fps >= 500)
+@@ -1117,8 +1130,12 @@
+ 
+     if (r == VD_WAIT) {
+         // Heuristic to detect underruns.
++        // (while the decoder skips, the file is read faster than it is played:
++        // that is no reason to stop the sound)
++        bool skips = vo_c->track && vo_c->track->dec &&
++            mp_decoder_wrapper_skips(vo_c->track->dec, mpctx->video_pts);
+         if (mpctx->video_status == STATUS_PLAYING && !vo_still_displaying(vo) &&
+-            !vo_c->underrun_signaled)
++            !vo_c->underrun_signaled && !skips)
+         {
+             vo_c->underrun = true;
+             vo_c->underrun_signaled = true;

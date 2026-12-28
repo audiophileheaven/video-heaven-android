@@ -73,6 +73,8 @@ class Player(private val app: Application) {
     /** mpv, when this build holds it and it starts here. */
     private val mpv by lazy { mpvCore(app) }
     val hasMpv get() = mpv != null
+    /** The film on the screen has no sound that plays: none in the file, or none chosen. */
+    val silent get() = core.state.value.let { s -> (s.phase == Phase.READY || s.phase == Phase.ENDED) && s.tracks.none { it.kind == TrackKind.AUDIO && it.selected } }
     private val cores = MutableStateFlow(if (settings.value.engine != Engine.PHONE) mpv ?: ownDecoders else ownDecoders)
     var core: VideoCore by mutableStateOf(cores.value)
         private set
@@ -115,6 +117,7 @@ class Player(private val app: Application) {
         compositor.value = Compositor({ s -> scope.launch { decoded = s; if (compositor.value != null) core.setOutput(s) } }, { why -> scope.launch { withoutGraphics(why) } })
         // (the pictures go through the engine: mpv hands them over earlier, and the sound waits for them)
         compositor.value?.onTry = { firstTry.begins() }
+        compositor.value?.lookedAt = settings.value.motionLooked.startsWith("$HERE|")
         compositor.value?.onSmooth = { on -> scope.launch { mpv?.setLead(if (on) com.audiophileheaven.video.gl.Motion.LEAD else 0.0); move() } }
         wire()
         Decoders.prefer = settings.value.decoder
@@ -286,7 +289,10 @@ class Player(private val app: Application) {
         if (gentle.has(kind)) core.easier() else core.fully()
         care.another(power.currentThermalStatus)
         motionCare.another(power.currentThermalStatus)
+        verdict.begin(true)
         adjust()
+        // (a film for which it rests from its beginning: said once, or nobody would know that nothing is made)
+        if (visible && _engine.value == Ease.State.RESTS && _motion.value.let { it.why == Care.Why.LATE && it.rate == 0 }) say(Ease.rests(settings.value.motion))
     }
 
     // ---- clarity: what the graphics chip does for the picture, and how much of it ----
@@ -297,7 +303,8 @@ class Player(private val app: Application) {
     /** What is drawn now, and why it is less than what was chosen. */
     val clarity: StateFlow<Care.Now> = _clarity
 
-    private val motionCare = Ease()
+    private val motionCare = Ease(System.currentTimeMillis() / 1000, HERE, System.currentTimeMillis() / 86_400_000)
+    private val verdict = Verdict()
     private val firstTry = FirstTry(java.io.File(app.filesDir, "motion-begins"), com.audiophileheaven.video.BuildConfig.VERSION_CODE, android.os.Process.myPid())
     private val _motion = MutableStateFlow(Ease.Now(0))
     /** How much of the chosen motion there is now, and why it is less. */
@@ -310,8 +317,8 @@ class Player(private val app: Application) {
         care.saver = power.isPowerSaveMode
         motionCare.saver = care.saver
         care.kept = settings.value.tooMuch
-        motionCare.kept = settings.value.tooFast
-        power.addThermalStatusListener(app.mainExecutor) { care.heat(it); motionCare.heat(it); adjust() }
+        motionCare.kept = settings.value.tooSlow
+        power.addThermalStatusListener(app.mainExecutor) { care.heat(it); motionCare.heat(it, SystemClock.elapsedRealtime()); adjust() }
         androidx.core.content.ContextCompat.registerReceiver(
             app,
             object : BroadcastReceiver() {
@@ -329,7 +336,6 @@ class Player(private val app: Application) {
             }
         }
         if (com.audiophileheaven.video.BuildConfig.MOTION) scope.launch {
-            var bad = 0
             while (true) {
                 delay(1_000)
                 val film = core.state.value
@@ -337,13 +343,12 @@ class Player(private val app: Application) {
                 val wanted = warming || compositor.value?.let { it.motion && it.smooth?.refused.isNullOrEmpty() } == true && _playing.value.item != null && (film.phase == Phase.READY || film.phase == Phase.OPENING)
                 val plays = visible && film.phase == Phase.READY && !film.paused
                 if (firstTry.second(plays && _engine.value == Ease.State.RUNS, warming || plays, wanted)) settings.change { it.copy(motionRan = HERE) }
-                // (the engine falls back to blending by itself when it does not keep up; three seconds of that are an answer)
-                val s = core.state.value
-                val level = moved?.get("level") as? Double ?: 0.0
-                bad = if (visible && !s.paused && !s.seeking && _motion.value.rate > 0 && level >= 2) bad + 1 else 0
-                if (bad < 3) continue
-                bad = 0
-                tooFast()
+                compositor.value?.smooth?.looked?.takeIf { it.startsWith("it moves") && settings.value.motionLooked != "$HERE|$it" }?.let { l -> settings.change { it.copy(motionLooked = "$HERE|$l") } }
+                if (plays && !film.seeking && !film.waiting && _engine.value == Ease.State.RUNS) judge() else { verdict.begin(); room.begin() }
+                if (motionCare.cool(power.currentThermalStatus, SystemClock.elapsedRealtime()) && settings.value.motion > 0) {
+                    adjust()
+                    numbers.motion("cool for long enough: ${_motion.value.step.named()} again", null)
+                }
             }
         }
     }
@@ -395,8 +400,9 @@ class Player(private val app: Application) {
         // (asked like this, not whether it is mpv: that would start mpv for whoever chose Android's own core)
         val ours = core is Painter
         app.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate?.let { if (it in 20f..250f) c.beatNs = (1e9 / it).toLong() }
-        val before = _motion.value.rate
-        val now = motionCare.now(chosen, Pace.kind(s))
+        val before = _motion.value
+        if (c.screenShort > 0) motionCare.screenLines = c.screenShort
+        val now = motionCare.now(chosen, Pace.kind(s), screenDraws)
         val fps = filmRate
         val made = Ease.made(now, fps, core.drawsSubtitles)
         val state = when {
@@ -409,6 +415,7 @@ class Player(private val app: Application) {
             else -> Ease.State.RUNS
         }
         // (with nothing to make the engine ends: every picture through it costs, and a phone too slow for it needs that back)
+        c.lines = now.lines
         c.motion = made > 0 && ours
         // ("as filmed", chosen or because the phone needs it: every film is shown as the app without smooth motion shows it, and the screen's rate is left to Android)
         val beat = now.rate > 0 && ours && m.refused.isEmpty()
@@ -417,14 +424,17 @@ class Player(private val app: Application) {
         m.speed = s.speed.toDouble()
         m.rate = made
         c.playing(!s.paused && s.phase == Phase.READY)
-        c.wish(if (!beat || s.video == null || s.phase != Phase.READY) 0f else Beat.wish(fps, screenRates(), if (state == Ease.State.RUNS) m.rate else 0))
+        c.wish(if (!beat || s.video == null || s.phase != Phase.READY) 0f else Beat.wish(fps, screenRates(), if (state == Ease.State.RUNS) m.rate else 0), state == Ease.State.RUNS && m.rate > 60)
         // (the engine's start and end cost a picture or two: no word about how fast mpv is here)
-        if (now.rate != before || state != _engine.value) pace.again(SystemClock.elapsedRealtime())
+        if (now.step != before.step || state != _engine.value) {
+            pace.again(SystemClock.elapsedRealtime())
+            verdict.begin()
+        }
         _motion.value = now
         _engine.value = state
         if (c.unable && settings.value.noMotion != HERE) settings.change { it.copy(noMotion = HERE) }
-        if (now.rate >= before || now.why == null || s.phase != Phase.READY || !ours) return ""
-        return Ease.said(now)
+        if (now.why == null || s.phase != Phase.READY || !ours) return ""
+        return if (now.step.cost(120f) < before.step.cost(120f)) Ease.said(now) else ""
     }
 
     /** Both extras once more after something changed: what became less is said once. */
@@ -437,19 +447,125 @@ class Player(private val app: Application) {
 
     /** Emulator tests only: smooth motion goes on, however slow the emulator is. */
     var stubborn = false
+    /** When the screen was touched last. */
+    @Volatile var touchedAt = 0L
+    /** Emulator tests only: what the engine is said to have counted, in place of its own numbers. */
+    var said: Map<String, Any>? = null
 
-    private fun tooFast() {
+    /** What the look at the engine said, now or when this version of the app looked; empty: not looked at yet. */
+    val motionLooked get() = compositor.value?.smooth?.looked.orEmpty().ifEmpty { settings.value.motionLooked.takeIf { it.startsWith("$HERE|") }?.substringAfter('|').orEmpty() }
+
+    /** So many pictures a second the screen has drawn while 120 were asked of it; until that is known, what it says it can. */
+    private val _draws = MutableStateFlow(0f)
+    val draws: StateFlow<Float> = _draws
+    /** So many it draws, for whoever has to say it. */
+    val screenDraws get() = _draws.value.let { if (it > 0) it else screenRates().maxOrNull() ?: 60f }
+
+    /** Once a second while the engine runs: is it too slow here, or did it stumble? */
+    private fun judge() {
+        val m = said ?: moved ?: return
+        fun n(k: String) = m[k] as? Double ?: 0.0
+        val c = compositor.value ?: return
+        val smooth = c.smooth ?: return
+        val wanted = n("wanted_fps").takeIf { it > 1 } ?: return
+        // (Android's beat, once the wish had time to be heard)
+        // (only while 120 are made: at 60 a screen may well draw 60, whatever it could)
+        if (c.wished > 75 && _motion.value.rate > 60 && smooth.period > 0) (1 / smooth.period).toFloat().let { r ->
+            beats = if (kotlin.math.abs(r - beat) < 5) beats + 1 else 0
+            beat = r
+            if (beats == 3 && kotlin.math.abs(r - screenDraws) > 5) {
+                _draws.value = r
+                adjust()
+            }
+        }
+        val look = Verdict.Look(n("level").toInt(), m["reason"] as? String ?: "", n("gpu_ms_p95"), 1000 / wanted, n("out_fps"), (n("late_ours") + n("flow_late")).toLong(), n("dropped").toLong())
+        when (verdict.look(look)) {
+            Verdict.Act.NONE -> Unit
+            Verdict.Act.ANEW -> {
+                numbers.motion("a stumble, begun anew (${look.reason})", look)
+                smooth.anew()
+            }
+            Verdict.Act.LIGHTER -> if (stubborn) verdict.begin() else if (!clarityFirst(verdict.why, look)) tooSlow(verdict.why, look)
+        }
+        // (one step up, where the chip has room for it: once for each kind of film)
+        val kind = Pace.kind(core.state.value)
+        if (kind != null && look.level == 0 && motionCare.holds(kind, settings.value.motion, _motion.value.step, screenDraws)) {
+            settings.change { it.copy(tooSlow = motionCare.kept) }
+            numbers.motion("it held for two minutes: such films begin at ${_motion.value.step.named()} from now on", look)
+        }
+        val up = motionCare.above(kind, settings.value.motion, screenDraws)
+        if (up == null || kind == null || stubborn || power.currentThermalStatus > 0 || _clarity.value.look.level > 1) return room.begin()
+        val now = _motion.value.step
+        if (!room.look(look, share(m), Chip.speed(), up.cost(screenDraws) / now.cost(screenDraws))) return
+        motionCare.climb(kind, up)
+        adjust()
+        numbers.motion("one step up, from ${now.named()} to ${up.named()}: ${room.why}", look)
+    }
+
+    private val room = Room()
+
+    /** The part of its time that the graphics chip spends on motion, at the clock it has now: pairs of the film's pictures, and what is drawn of them. */
+    private fun share(m: Map<*, *>): Double {
+        fun n(k: String) = m[k] as? Double ?: 0.0
+        return (n("pair_ms") * filmRate + n("gpu_ms") * n("out_fps")) / 1000
+    }
+
+    /** What the look that is drawn now takes of the chip for one picture of the film, as it was weighed; 0: not told. */
+    private var lookMs = 0f
+
+    /**
+     * The chosen clarity costs more of the chip than motion does: then that gives way, not the motion. (On a fast phone Drawn took 15 ms for each picture of the film, motion half a
+     * millisecond a beat, and motion was taken back twice.)
+     */
+    private fun clarityFirst(why: String, look: Verdict.Look?): Boolean {
+        val drawn = _clarity.value.look
+        if (drawn == Clarity.ORIGINAL || motionCare.forced != null) return false
+        val mine = moved?.let(::share) ?: 0.0
+        if (if (lookMs > 0) lookMs * filmRate / 1000 < mine else drawn.level < 2) return false
+        tooMuch(drawn, "beside smooth motion: $why")
+        verdict.begin()
+        numbers.motion("${drawn.word} gives way, motion stays: ${if (lookMs > 0) "${lookMs.toInt()} ms for each picture of the film" else "its cost is not told"}; $why", look)
+        return true
+    }
+
+    private var beat = 0f
+    private var beats = 0
+
+    /** One step down for films like this one. */
+    private fun tooSlow(why: String, look: Verdict.Look? = null) {
         if (stubborn) return pace.again(SystemClock.elapsedRealtime())
         val kind = Pace.kind(core.state.value) ?: return
-        numbers.note(core.state.value.key, core.name, "motion does not keep up: ${moved?.get("reason") ?: ""}")
-        motionCare.tooMuch(kind, _motion.value.rate)
-        settings.change { it.copy(tooFast = motionCare.kept) }
+        val from = _motion.value
+        if (motionCare.forced != null) {
+            verdict.begin()
+            return numbers.motion("too slow, but the step is held by hand: $why", look)
+        }
+        motionCare.tooMuch(kind, settings.value.motion, from.step, screenDraws)
+        settings.change { it.copy(tooSlow = motionCare.kept) }
         adjust()
+        numbers.motion("one step down, from ${from.step.named()} to ${_motion.value.step.named()}: $why", look)
+    }
+
+    /** What the engine did in the last second, for the card and the line under the choice. */
+    val motionMade: Ease.Made? get() = (said ?: moved)?.let { m -> Ease.Made(m["out_fps"] as? Double ?: 0.0, m["wanted_fps"] as? Double ?: 0.0, m["smooth"] as? Double ?: 0.0) }
+
+    var tried: Step? = null
+        private set
+
+    /** The trial's comparison: what comes first after 120, and one step held by hand (null: the phone's own way). */
+    fun tryMotion(first: Ease.First, step: Step?) {
+        tried = step
+        motionCare.first = first
+        motionCare.forced = step
+        verdict.begin()
+        adjust()
+        numbers.motion("by hand: " + (step?.named() ?: "the phone's own way, ${first.word} first"), null)
     }
 
     fun pickMotion(rate: Int) {
         motionCare.chosen(Pace.kind(core.state.value), power.currentThermalStatus)
-        settings.change { it.copy(motion = rate, tooFast = motionCare.kept) }
+        verdict.begin(true)
+        settings.change { it.copy(motion = rate, tooSlow = motionCare.kept) }
         adjust()
     }
 
@@ -462,14 +578,19 @@ class Player(private val app: Application) {
         _clarity.value = now
         if (now.look == before) return ""
         core.setClarity(now.look)
+        lookMs = 0f
         weigh()
         pace.again(SystemClock.elapsedRealtime())
         if (now.look.level >= before.level || now.why == null || s.phase != Phase.READY || core !== mpv) return ""
-        return Care.said(before, now)
+        return Care.said(before, now, _engine.value == Ease.State.RUNS)
     }
 
     /** The film of which it was said that its colours are wrong here: once each time it is opened. */
     private var coloursSaid = ""
+    private var slowSaid = ""
+
+    /** Made for Dolby Vision alone, and this phone has no decoder for it, or one that did not take such a film: only mpv has its colours right, so it stays there, however slowly. */
+    private fun stays(s: CoreState) = (s.video?.dolby ?: 0) > 0 && (!Decoders.dolby || Pace.kind(s)?.let(only::has) == true)
 
     private var weighing: kotlinx.coroutines.Job? = null
 
@@ -488,6 +609,7 @@ class Player(private val app: Application) {
                 val fps = (s.video?.rate ?: 0f) * s.speed
                 if (!visible || s.phase != Phase.READY || s.paused || s.seeking || s.waiting || fps < 1) return@repeat
                 val ms = kotlinx.coroutines.withContext(Dispatchers.IO) { mpv?.passes()?.ms } ?: return@launch
+                if (_clarity.value.look == look) lookMs = ms
                 if (_clarity.value.look == look && ms > 1000 / fps) tooMuch(look, "a picture takes ${ms.toInt()} ms and stands ${(1000 / fps).toInt()}")
                 return@launch
             }
@@ -540,11 +662,14 @@ class Player(private val app: Application) {
      */
     private fun settle(s: CoreState) {
         if (settings.value.engine != Engine.AUTO || mpv == null || compositor.value == null || cannotDraw) return
-        val noPicture = s.phase == Phase.FAILED || s.error.isNotEmpty()
+        // (green is no picture either: the phone's Dolby Vision decoder did not take it, and the plain one under it plays)
+        val green = core === ownDecoders && s.video?.wrongColours == true
+        val noPicture = s.phase == Phase.FAILED || s.error.isNotEmpty() || green
         val failed = noPicture || s.soundNote.isNotEmpty()
         val kind = Pace.kind(s)
         val given = gaveUp?.takeIf { it.first == s.key }?.second
-        if (core === ownDecoders && failed && (settled != s.key || given != null)) {
+        // (which decoder took it is known a moment after the film counts as settled; it cannot go back and forth, its kind is kept in [only])
+        if (core === ownDecoders && failed && (settled != s.key || given != null || green)) {
             // (a sound it cannot play says nothing about the next film with such a picture)
             if (noPicture) (given ?: kind)?.let { k ->
                 heavy.removeAll { it.like(k) }
@@ -556,8 +681,8 @@ class Player(private val app: Application) {
         }
         if (settled == s.key || s.phase != Phase.READY || kind == null) return
         settled = s.key
-        if (core === ownDecoders && !heavy.has(kind)) change(mpv!!, "a file it keeps up with")
-        else if (core === mpv && heavy.has(kind) && onlyFile != s.key) {
+        if (core === ownDecoders && (!heavy.has(kind) || stays(s))) change(mpv!!, "a file it keeps up with")
+        else if (core === mpv && heavy.has(kind) && onlyFile != s.key && !stays(s)) {
             gaveUp = s.key to kind
             change(ownDecoders, "too heavy for mpv here before")
         }
@@ -566,9 +691,14 @@ class Player(private val app: Application) {
     /** Pictures get lost: first mpv draws with less effort, then (when the choice is ours) Android's own core takes over. */
     private fun lighter() {
         if (plainGlass() || core !== mpv) return
+        // (a test that tells what the engine counted: an emulator's own slowness is not what is asked)
+        if (said != null) return pace.again(SystemClock.elapsedRealtime())
         val kind = Pace.kind(core.state.value) ?: return
         // (first what is only an extra, and the dearer one before the other)
-        if ((compositor.value?.smooth?.rate ?: 0) > 0 && _engine.value == Ease.State.RUNS) return tooFast()
+        // (not every picture that is lost was lost to the motion: only when its own numbers say so, or when nothing else is left to save)
+        val moving = (compositor.value?.smooth?.rate ?: 0) > 0 && _engine.value == Ease.State.RUNS
+        if (moving && clarityFirst("the film loses pictures", null)) return
+        if (moving && motionMade.let { it == null || it.drawn < Verdict.FEW * it.wanted } || moving && ((moved?.get("gpu_ms_p95") as? Double ?: 0.0) * (motionMade?.wanted ?: 0.0) > 500)) return tooSlow("the film loses pictures, and the motion takes more than half of the chip")
         _clarity.value.look.takeIf { it != Clarity.ORIGINAL }?.let {
             return tooMuch(it, "pictures come late")
         }
@@ -583,6 +713,14 @@ class Player(private val app: Application) {
             care.tooMuch(kind, Clarity.CLEAN)
             settings.change { it.copy(tooMuch = care.kept) }
             return
+        }
+        if (moving) return tooSlow("the film loses pictures, and nothing else is left to save")
+        // (nobody else here has its colours right: said once for each film, and it goes on)
+        if (stays(core.state.value)) {
+            if (slowSaid == core.state.value.key || !front) return
+            slowSaid = core.state.value.key
+            numbers.note(slowSaid, core.name, "Dolby Vision without the phone's chip: pictures get lost, nothing is left to save")
+            return say(TOO_HEAVY)
         }
         // (styled subtitles are worth more than a lost picture now and then: only mpv draws them)
         if (settings.value.engine != Engine.AUTO || only.has(kind) || onlyFile == core.state.value.key || core.drawsSubtitles) return
@@ -648,6 +786,7 @@ class Player(private val app: Application) {
     private fun load(play: Boolean, resume: Boolean = false) {
         part.clear()
         coloursSaid = ""
+        slowSaid = ""
         compositor.value?.plain = false
         val it = _playing.value.item ?: return
         val m = store.get(it.source.key)
@@ -803,7 +942,7 @@ class Player(private val app: Application) {
         if (s.video?.wrongColours == true && s.phase == Phase.READY && !s.waiting && front && coloursSaid != s.key) {
             coloursSaid = s.key
             numbers.note(s.key, core.name, "Dolby Vision, profile 5: its colours come out wrong here")
-            say(WRONG_COLOURS)
+            say(if (settings.value.engine == Engine.PHONE && compositor.value != null && !cannotDraw) WRONG_THERE else WRONG_COLOURS)
         }
         session.stateChanged(s)
     }
@@ -1099,7 +1238,8 @@ class Player(private val app: Application) {
     }
 
     /** What mpv itself lowers. While our own driver has the DAC, the volume between is the driver's. */
-    fun gain() = core.setGain((if (own.ours) 1f else trim) * duck * night * ease)
+    fun gain() = core.setGain(lowered)
+    val lowered get() = (if (own.ours) 1f else trim) * duck * night * ease
 
     /** Whose volume it is now: every change of the output is another one. */
     val soundGoes get() = "${own.turns} ${outputs.now.value.key}" + if (level.kind == Level.Kind.DEAF) " alone" else ""
@@ -1210,7 +1350,11 @@ class Player(private val app: Application) {
         /** This version of the app on this version of the system, with its graphics driver. */
         private val HERE = "${com.audiophileheaven.video.BuildConfig.VERSION_CODE} ${android.os.Build.VERSION.INCREMENTAL}"
         private const val BESIDE = "beside:"
-        const val WRONG_COLOURS = "This film is made for Dolby Vision screens (profile 5). Its colours cannot be shown rightly here yet"
+        const val WRONG_COLOURS = "This film is made for Dolby Vision screens (profile 5). Its colours cannot be shown rightly here"
+        const val WRONG_THERE = "This film is made for Dolby Vision screens (profile 5). Android's own core shows its colours wrong: choose Automatic in Settings, Player core"
+        const val TOO_HEAVY = "Too much for this phone: this film loses pictures. It is made for Dolby Vision, so it is decoded without the phone's own chip"
+        /** Said of one film: gone with it. */
+        internal val OF_THE_FILM = setOf(WRONG_COLOURS, WRONG_THERE, TOO_HEAVY)
     }
 }
 

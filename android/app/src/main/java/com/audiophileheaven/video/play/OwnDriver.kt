@@ -242,6 +242,8 @@ class OwnDriver(private val app: Application, private val player: Player, privat
         pointed = false
         if (held == null || takesOwn) return false
         goOn = playing
+        // (whoever presses play before Android has it back hears Android's level, which may be far higher: it begins gently from here on, not only once that is done)
+        player.gently(Loud.below(Loud.db(shown), androidDb()))
         return playing
     }
 
@@ -434,6 +436,7 @@ class OwnDriver(private val app: Application, private val player: Player, privat
         goOn = false
         if (!player.core.state.value.paused) player.core.setPaused(true)
         held = null
+        if (com.audiophileheaven.video.BuildConfig.DEBUG && slowForTest > 0) delay(slowForTest)
         withContext(Dispatchers.IO) {
             o.giveBack()
             h.connection?.let { free(it, h.claimed) }
@@ -647,9 +650,12 @@ class OwnDriver(private val app: Application, private val player: Player, privat
         look()
     }
 
+    /** A real DAC takes its time to go back to Android: so many milliseconds, as a test. */
+    var slowForTest = 0L
+
     fun pretendDo(path: String?) = sound?.pretendDo(path?.toByteArray()) ?: -9
 
-    fun forTest() = _now.value.let { "visible=${player.visible} resting=$resting mine=${player.focus.mine} own=${it.ours} dac=${it.dac} why=${it.why} words=${words(player.core.state.value)}" } + " " + told().filterKeys { it in setOf("level", "db", "goal", "stood", "queued", "played", "underruns", "dry", "errors", "failed") }.entries.joinToString(" ") { "own.${it.key}=${it.value}" }
+    fun forTest() = _now.value.let { "lowered=${"%.3f".format(java.util.Locale.ROOT, player.lowered)} visible=${player.visible} resting=$resting mine=${player.focus.mine} own=${it.ours} dac=${it.dac} why=${it.why} words=${words(player.core.state.value)}" } + " " + told().filterKeys { it in setOf("level", "db", "goal", "stood", "queued", "played", "underruns", "dry", "errors", "failed") }.entries.joinToString(" ") { "own.${it.key}=${it.value}" }
 
     companion object {
         private const val TAG = "ahv-own"

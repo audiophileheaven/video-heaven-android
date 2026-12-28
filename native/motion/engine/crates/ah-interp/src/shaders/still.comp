@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Audiophile Heaven Video Player: the still mask, once per pair (Vision
-// Engine plan, fix 1). A texel is still (1) where the two frames agree in
-// every channel over its 3 x 3 neighbourhood: logos, burned-in text,
-// subtitles, a held drawing, a locked-off background. The compose shows
-// still pixels as they are, and never takes a warp sample from a still
-// pixel for a pixel that moves (that is how ghost copies of text appear
-// beside it: the background's motion carries it under the letters, and
-// the warp fetched the letters). Mask size: the output divided by `ms`.
+// Audiophile Heaven Video Player: the still mask, once per pair (fix 1 in
+// lib.rs). A texel is still (1) where the two frames agree in every
+// channel over its 3 x 3 neighbourhood: logos, burned-in text, subtitles,
+// a held drawing, a locked-off background. The compose shows still pixels
+// as they are, and never takes a warp sample from a still pixel for a
+// pixel that moves (that is how ghost copies of text appear beside it: the
+// background's motion carries it under the letters, and the warp fetched
+// the letters). Mask size: the output divided by `ms`.
 #version 450 core
 #include "dialect.glsl"
 layout(local_size_x = 16, local_size_y = 8) in;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The engine inside a player (D27). The caller renders each decoded frame
-//! into a ring slot and tells us when it should be seen; at every screen
-//! refresh it asks for the picture at that refresh's time. In between:
+//! The engine inside a player. The caller renders each decoded frame into a
+//! ring slot and tells us when it should be seen; at every screen refresh it
+//! asks for the picture at that refresh's time. In between:
 //!
 //! - **Timeline.** Frame times are mpv's target times plus the lookahead
 //!   (the sound is delayed by the same amount), placed on an even grid of
@@ -33,7 +33,7 @@ use glow::HasContext;
 
 use crate::{Engine, Out8, PairState, Params, Step, repeat_by_cadence, RESULTS};
 
-/// The viewer's choices (settings window, "Interpolated").
+/// The user's choices (settings window, "Interpolated").
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LiveSettings {
     /// 0 off (each frame at its time), 1 Smooth motion (whole frames, the
@@ -68,7 +68,7 @@ impl Default for LiveSettings {
     }
 }
 
-/// Live numbers for the information card and the host test.
+/// Live numbers for the information card and for tests.
 #[derive(Clone, Debug, Default)]
 pub struct LiveStats {
     /// 0 the engine at standard flow, 1 at fast flow, 2 Smooth motion, 3
@@ -143,8 +143,7 @@ impl Spring {
     /// Its exact course, for any `dt`. (It went in small steps, at most 64:
     /// the first refresh after a few still seconds of a pause made them so
     /// long that it flew off instead of settling. The paused picture could
-    /// turn to its neighbour, and the player drew on for up to 13 s;
-    /// found on 22 Dec.)
+    /// turn to its neighbour, and the player drew on for up to 13 s.)
     fn step(&mut self, target: f64, omega: f64, dt: f64) {
         let d = self.x - target;
         let b = self.v + omega * d;
@@ -192,6 +191,19 @@ impl DisplayClock {
     }
 }
 
+/// The time from the frame before to this one, as mpv planned it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Apart {
+    /// The film's own.
+    Right,
+    /// Played on after a pause, or still on its way when one came: some 25 ms
+    /// beside it, once, at one of the next frames.
+    PlayedOn,
+    /// A new speed (the sound already in the output still plays at the old
+    /// one), a start, a seek: it can be anything, at the next few frames.
+    Anything,
+}
+
 struct Frame {
     slot: usize,
     seq: u64,
@@ -199,6 +211,12 @@ struct Frame {
     pts: Option<f64>,
     /// Display time on our clock (seconds).
     t: f64,
+    /// When the caller wanted it seen, on the same clock (None: a still):
+    /// between two frames the film's own time, but for the sound's jitter;
+    /// `t` sits on a grid.
+    raw: Option<f64>,
+    /// How far that difference to the frame before it can be trusted.
+    step: Apart,
     /// False for a still (paused, a redraw): its time is set from the next
     /// timed frame.
     timed: bool,
@@ -232,6 +250,17 @@ pub enum Place {
     /// ES: drawn into x, y, w, h of a framebuffer (none: the surface), at any
     /// size: the picture is scaled in the same pass.
     Drawn(Option<glow::Framebuffer>, [i32; 4]),
+}
+
+/// What `output8` was given last.
+#[derive(Clone, Copy)]
+struct LastDraw {
+    a: u64,
+    b: Option<u64>,
+    s0: usize,
+    s1: usize,
+    res: Option<usize>,
+    o: Out8,
 }
 
 /// How a step's GPU time is measured.
@@ -280,6 +309,14 @@ pub struct Live {
     /// What the output texture holds (an unchanged picture is not drawn
     /// again: a paused still, a frame held across refreshes).
     last_out: Option<OutKey>,
+    /// ES: the picture drawn last, to draw it again (the caller's surface keeps
+    /// nothing from one refresh to the next).
+    last_draw: Option<LastDraw>,
+    /// ES: after a seek, the slot of the frame that was seen last: it stands in
+    /// until the first new one is there.
+    ghost: Option<usize>,
+    /// The last refresh that was missed, whoever's doing.
+    last_missed_at: f64,
     /// The step list needs making once the flow's buffers are back (a
     /// resize or a tuning change while the engine was off).
     steps_stale: bool,
@@ -334,7 +371,7 @@ pub struct Live {
     /// GL_TIME_ELAPSED queries of each refresh's work and of the frame
     /// pushed before it (timestamps would also count the tail of mpv's own
     /// render on NVIDIA), and whether it was a calibration burst
-    queries: VecDeque<(glow::Query, Option<glow::Query>, bool, Option<glow::Query>)>,
+    queries: VecDeque<(glow::Query, Option<glow::Query>, bool, Option<glow::Query>, f64)>,
     push_query: Option<glow::Query>,
     out_query: Option<glow::Query>,
     burst: bool,
@@ -349,6 +386,18 @@ pub struct Live {
     cooldown_until: f64,
     over_budget_since: Option<f64>,
     shown_pts: Option<f64>,
+    /// So many frames from here on may lie beside the ones before them.
+    unsure: (Apart, u8),
+    /// Frames since the ring was last emptied for a seek or a file.
+    since_reset: u32,
+    /// When the last one before that was planned.
+    before_reset: Option<f64>,
+    /// when the newest frame was to be seen, as it was told (`retime` moves
+    /// the frames' own), and the frame duration before the last change of it
+    planned: Option<f64>,
+    dur_before: f64,
+    /// when that was
+    rate_changed: f64,
     /// The frame shown (its sequence number), for still_target.
     shown_seq: u64,
     pub stats: LiveStats,
@@ -379,6 +428,14 @@ const MIN_SLICE_MS: f64 = 0.25;
 const MAX_SLICE_MS: f64 = 1.5;
 const MAX_LATE_MS: f64 = 4.0;
 const UP_AFTER_S: f64 = 10.0;
+/// See `Live::unsure`: the frames of that many seconds and two more. mpv plans
+/// its frames some 50 ms ahead, and the jump may come with one of those or the
+/// next; after a seek once the sound runs, some 130 ms on.
+const PLANNED: f64 = 0.06;
+const SOUND_BEGINS: f64 = 0.25;
+fn unsure(seconds: f64, frame: f64) -> u8 {
+    if frame > 0.0 { ((seconds / frame).ceil() as u8).saturating_add(2) } else { 6 }
+}
 /// Programs in the driver's store are there in 3 to 20 ms; what takes longer
 /// is being compiled, and nobody waits for that before the first picture.
 const FROM_STORE_S: f64 = 0.06;
@@ -411,7 +468,7 @@ struct Trial {
 }
 
 fn fast(p: &mut Params) {
-    // one refinement pass per level: 1.3 against 2.0 ms a pair (research §10)
+    // one refinement pass per level: 1.3 against 2.0 ms a pair
     p.vr_outer = Some(1);
 }
 
@@ -464,6 +521,9 @@ impl Live {
             ring,
             want_ring: ring,
             last_out: None,
+            last_draw: None,
+            ghost: None,
+            last_missed_at: -100.0,
             steps_stale: false,
             s: LiveSettings::default(),
             base,
@@ -510,6 +570,12 @@ impl Live {
             segment_start: 0.0,
             cooldown_until: 0.0,
             over_budget_since: None,
+            unsure: (Apart::Right, 0),
+            since_reset: 0,
+            before_reset: None,
+            planned: None,
+            dur_before: 0.0,
+            rate_changed: -100.0,
             shown_pts: None,
             shown_seq: 0,
             stats: LiveStats::default(),
@@ -660,11 +726,15 @@ impl Live {
                 break;
             }
         }
+        // after every part, not only the last: mpv draws its next frame before
+        // the next part, and through a sampler left on its unit it read black
+        // (single black frames in the first seconds, and a pause on one stayed
+        // black)
+        unsafe { Engine::release_units(gl) };
         if t.phase > 4 && t.asked.is_empty() {
             self.ran = true;
             self.calibrated = true;
             self.rebuild_steps();
-            unsafe { Engine::release_units(gl) };
         } else {
             self.trial = Some(t);
         }
@@ -712,6 +782,16 @@ impl Live {
         const ROUNDS: usize = 5;
         // (a result nobody shows: the last of the three, begun anew)
         let res = (0..RESULTS).rev().find(|r| !self.jobs.iter().any(|j| j.res == *r)).unwrap_or(RESULTS - 1);
+        self.jobs.retain(|j| {
+            if j.res != res {
+                return true;
+            }
+            if let Some(x) = j.fence {
+                unsafe { gl.delete_sync(x) };
+            }
+            false
+        });
+        self.last_out = None;
         let kept = (self.e.s0, self.e.s1, self.e.res);
         unsafe {
             for _ in 0..ROUNDS {
@@ -860,7 +940,7 @@ impl Live {
     /// The playback speed changed: the frames held keep their media times,
     /// so their display times are stretched around now by old / new speed
     /// (each frame's time to go scales with the speed); none is dropped
-    /// (review 2026-12-03: dropping them jumped ahead, then froze).
+    /// (dropping them jumped ahead, then froze).
     pub fn retime(&mut self, ratio: f64) {
         if !(ratio.is_finite() && ratio > 0.0) || (ratio - 1.0).abs() < 1e-9 {
             return;
@@ -868,7 +948,9 @@ impl Live {
         let now = self.last_t_out;
         for f in self.frames.iter_mut() {
             f.t = now + (f.t - now) * ratio;
+            f.raw = f.raw.map(|r| now + (r - now) * ratio);
         }
+        self.unsure = (Apart::Anything, unsure(PLANNED, self.dur));
         self.last_t = self.last_t.map(|t| now + (t - now) * ratio);
         self.gaps.clear();
     }
@@ -917,7 +999,7 @@ impl Live {
     unsafe fn shrink_free(&mut self, gl: &glow::Context) {
         while self.ring > self.want_ring {
             let last = self.ring - 1;
-            if self.frames.iter().any(|f| f.slot == last) {
+            if self.frames.iter().any(|f| f.slot == last) || self.ghost == Some(last) {
                 break;
             }
             unsafe { self.e.shrink_ring(gl, last) };
@@ -945,6 +1027,7 @@ impl Live {
         unsafe {
             let old_size = self.size();
             self.last_out = None;
+            self.ghost = None;
             self.drop_all(gl);
             let old_flow = (self.base.flow_w, self.base.flow_h);
             self.base = (self.make)(w, h);
@@ -969,10 +1052,10 @@ impl Live {
     /// the pairs are made again. The flow keeps its learnt costs.
     /// `still`: paused. The frames are kept whatever the new shape: they
     /// stand in until the caller's exact frame at the new size lands
-    /// (dropped, a paused picture would go black and stay
-    /// so). `place`: the picture's display aspect, panscan and zoom; with
-    /// it the picture is carried to where mpv puts it at the new size, with
-    /// no stretch (without it the whole frame is scaled).
+    /// (dropped, a paused picture went black and stayed so). `place`: the
+    /// picture's display aspect, panscan and zoom; with it the picture is
+    /// carried to where mpv puts it at the new size, with no stretch (without
+    /// it the whole frame is scaled).
     pub unsafe fn resize_keep(&mut self, gl: &glow::Context, w: i32, h: i32, still: bool, place: Option<(f32, f32, f32)>) -> Result<(), String> {
         unsafe {
             // frames carry the old window's letterbox: scaled into a window
@@ -1034,7 +1117,7 @@ impl Live {
         }
     }
 
-    /// The viewer's settings (cheap: only uniforms and the CPU-side phase).
+    /// The user's settings (cheap: only uniforms and the CPU-side phase).
     pub fn configure(&mut self, s: LiveSettings) {
         if s != self.s {
             self.s = s;
@@ -1090,11 +1173,10 @@ impl Live {
     /// The pair's step list and costs for the engine's current size and
     /// tuning. Without the flow's buffers (Off, Smooth motion) the list
     /// cannot be made (it reads the pyramid levels): it is marked stale
-    /// and made when the engine is switched on (review 2026-12-03: a
-    /// resize with Motion off crashed here).
-    /// The still mask's cost grows with the output, not the flow (Build A
-    /// review): scaled by its area when the flow's size, and so the other
-    /// steps' costs, stay.
+    /// and made when the engine is switched on (a resize with Motion off
+    /// crashed here once).
+    /// The still mask's cost grows with the output, not the flow: scaled by its
+    /// area when the flow's size, and so the other steps' costs, stay.
     fn rescale_still(&mut self, old: (i32, i32), new: (i32, i32)) {
         let (a, b) = (crate::still_size(old.0, old.1), crate::still_size(new.0, new.1));
         let k = (b.0 as f64 * b.1 as f64) / (a.0 as f64 * a.1 as f64).max(1.0);
@@ -1140,19 +1222,29 @@ impl Live {
     /// the speed; 0 when unknown.
     pub fn set_frame_duration(&mut self, dur: f64) {
         if dur > 0.0 && (dur - self.dur).abs() > 1e-6 {
-            self.dur = dur;
+            self.dur_before = std::mem::replace(&mut self.dur, dur);
+            // (a few frames at the old rate are still to come)
+            self.rate_changed = self.arrivals.back().copied().unwrap_or(-100.0);
         }
     }
 
     /// Forget every frame (seek, new file). The guard's level and reason
     /// stay for the file; `new_file` resets them too.
     pub unsafe fn reset(&mut self, gl: &glow::Context, now: f64, new_file: bool) {
+        if self.e.on_es() {
+            let seen = self.frames.iter().find(|f| f.seq == self.shown_seq).map(|f| f.slot);
+            self.ghost = if new_file { None } else { seen.or(self.ghost) };
+        }
+        self.before_reset = self.frames.back().and_then(|f| f.raw).filter(|_| !new_file);
         unsafe { self.drop_all(gl) };
         self.last_out = None;
         // a smaller ring asked for: every slot is free now
         unsafe { self.shrink_free(gl) };
         self.last_t = None;
         self.gaps.clear();
+        self.unsure = (Apart::Anything, unsure(SOUND_BEGINS, self.dur));
+        self.since_reset = 0;
+        self.planned = None;
         self.segment_start = now;
         self.glide = Spring::default();
         if new_file {
@@ -1195,11 +1287,22 @@ impl Live {
         !self.frames.is_empty()
     }
 
+    /// Another frame can be taken without pushing out one that is seen or still
+    /// to come (a caller that hands them over too early).
+    pub fn room(&self, now: f64) -> bool {
+        if (0..self.ring).any(|s| self.ghost != Some(s) && !self.frames.iter().any(|f| f.slot == s)) {
+            return true;
+        }
+        // (nobody draws, the film goes on: by the clock)
+        let t = if self.paused_since.is_some() { self.last_t_out } else { self.last_t_out.max(now - self.shift) };
+        self.frames.get(1).is_some_and(|f| f.t <= t)
+    }
+
     /// A free slot for the next frame (the oldest unneeded one when full;
     /// a frame not yet shown that has to go counts as dropped).
     pub unsafe fn alloc_slot(&mut self, gl: &glow::Context, now: f64) -> usize {
         for s in 0..self.ring {
-            if !self.frames.iter().any(|f| f.slot == s) {
+            if !self.frames.iter().any(|f| f.slot == s) && self.ghost != Some(s) {
                 return s;
             }
         }
@@ -1239,6 +1342,21 @@ impl Live {
     /// seen on the caller's clock (None for a still: paused, a redraw).
     pub unsafe fn push_frame(&mut self, gl: &glow::Context, slot: usize, raw: Option<f64>, pts: Option<f64>, now: f64) {
         self.arrivals.push_back(now);
+        self.ghost = None;
+        // the first since a seek can be one from before it, still on its way (a
+        // pause just then stood on the old place): planned as the next of
+        // those, or no earlier than the second. Taken for one by mistake it
+        // costs a frame nobody misses. (libmpv's; the phone's player empties
+        // its decoder itself)
+        self.since_reset = self.since_reset.saturating_add(1);
+        if self.since_reset == 2
+            && !self.e.on_es()
+            && let Some((first, second)) = self.frames.back().and_then(|f| f.raw).zip(raw)
+            && (second - self.shift < first + 0.5 * self.dur || self.before_reset.is_some_and(|b| (first - b - self.dur).abs() < 0.3 * self.dur))
+        {
+            unsafe { self.drop_all(gl) };
+            self.last_t = None;
+        }
         let t = match raw {
             Some(r) => self.place(r - self.shift, now),
             None => self.last_t_out,
@@ -1259,6 +1377,13 @@ impl Live {
             }
         }
         self.seq += 1;
+        if raw.is_none() {
+            self.unsure.1 = 0;
+        }
+        // (a frame's length after the one before it, to the third of a
+        // millisecond: no jump, whatever has just changed)
+        let before = std::mem::replace(&mut self.planned, raw);
+        let next = raw.zip(before).is_some_and(|(r, b)| [self.dur, self.dur_before].iter().any(|d| *d > 0.0 && (r - b - d).abs() < 0.0003));
         let analyse = self.s.mode == 2 && self.level < 3 && self.e.has_programs();
         unsafe {
             let timed = self.clock != Clock::Wait;
@@ -1293,6 +1418,8 @@ impl Live {
             seq: self.seq,
             pts,
             t,
+            raw: raw.map(|r| r - self.shift),
+            step: if self.unsure.1 == 0 || next { Apart::Right } else { self.unsure.0 },
             timed: raw.is_some(),
             fence,
             st: None,
@@ -1300,6 +1427,7 @@ impl Live {
             counted: false,
             analysed: analyse,
         });
+        self.unsure.1 = self.unsure.1.saturating_sub(1);
     }
 
     /// Place a timed frame on the grid: the previous placed time plus a
@@ -1327,7 +1455,7 @@ impl Live {
                 if k < 1.0 || (gap - k * d).abs() > 0.5 * d || k > 8.0 {
                     raw
                 } else {
-                    if k > 1.0 && now - self.segment_start > 1.0 {
+                    if k > 1.0 && now - self.segment_start > 1.0 && now - self.rate_changed > 0.5 {
                         // mpv let frames go before they reached us
                         self.stats.dropped += (k - 1.0) as u64;
                         self.event(now, Ev::Dropped);
@@ -1352,10 +1480,18 @@ impl Live {
             (true, None) => {
                 self.paused_since = Some(now);
                 self.t_frozen = self.last_t_out;
+                // (a frame still on its way is planned anew)
+                if self.unsure.0 != Apart::Anything || self.unsure.1 == 0 {
+                    self.unsure = (Apart::PlayedOn, unsure(PLANNED, self.dur));
+                }
             }
             (false, Some(since)) => {
                 self.shift += now - since;
                 self.paused_since = None;
+                // (not where the jump of a seek or a new speed may still come)
+                if self.unsure.0 != Apart::Anything || self.unsure.1 == 0 {
+                    self.unsure = (Apart::PlayedOn, unsure(PLANNED, self.dur));
+                }
             }
             _ => {}
         }
@@ -1441,16 +1577,40 @@ impl Live {
     /// call. Returns false when there is nothing to show yet or this
     /// refresh keeps the last picture (every second refresh).
     pub unsafe fn render(&mut self, gl: &glow::Context, now: f64, t_out: f64, period: f64, missed: u32, playing: bool, out: glow::Texture) -> bool {
-        unsafe { self.render_to(gl, now, t_out, period, missed, playing, Place::Texture(out)) }
+        unsafe { self.render_to(gl, now, t_out, period, missed, playing, Place::Texture(out), false) }
     }
 
-    /// The same, to any place.
-    pub unsafe fn render_to(&mut self, gl: &glow::Context, now: f64, t_out: f64, period: f64, missed: u32, playing: bool, out: Place) -> bool {
+    /// The frame seen before a seek, while no new one is there: drawn again.
+    /// False: there is none.
+    pub unsafe fn stand_in(&mut self, gl: &glow::Context, out: Place, always: bool) -> Option<bool> {
+        let s = self.ghost.filter(|_| self.frames.is_empty())?;
+        if let (Place::Drawn(fbo, rect), true) = (out, always) {
+            let o = Out8 { t: 0.0, t_os: 0.0, smooth_mix: 0.0, hold_unsure: false, plain: true };
+            unsafe {
+                self.e.output_drawn(gl, s, s, None, &o, fbo, rect, false);
+                Engine::release_units(gl);
+            }
+            return Some(true);
+        }
+        Some(false)
+    }
+
+    /// The same, to any place. `always`: into a place that keeps nothing (a
+    /// surface being drawn anew): also when this refresh shows the picture of the last.
+    #[allow(clippy::too_many_arguments)]
+    pub unsafe fn render_to(&mut self, gl: &glow::Context, now: f64, t_out: f64, period: f64, missed: u32, playing: bool, out: Place, always: bool) -> bool {
         let timed = self.clock != Clock::Wait;
         unsafe {
             self.refresh_n += 1;
             let render_start = std::time::Instant::now();
+            self.last_spent = 0.0;
             if playing && missed > 0 && now - self.segment_start > 0.5 {
+                if missed <= 30 {
+                    self.last_missed_at = now;
+                }
+                // (ES without a usable time from the chip: nobody could say
+                // whose doing it is, so it counts as the engine's)
+                let blind = self.clock != Clock::Stamps && self.gpu.is_empty();
                 if missed > 30 {
                     // a long gap (the window hidden, the system asleep): not
                     // a late picture, and nothing the engine did
@@ -1460,7 +1620,7 @@ impl Live {
                     // the engine's doing only when its own work in the
                     // refresh before took a large part of the refresh;
                     // one guard event per late refresh, however long
-                    if self.last_work_ms >= 0.5 * period * 1000.0 && now >= self.quiet_until {
+                    if (blind || self.last_work_ms >= 0.5 * period * 1000.0) && now >= self.quiet_until {
                         self.stats.late_ours += missed as u64;
                         self.event(now, Ev::Late);
                     } else {
@@ -1611,7 +1771,26 @@ impl Live {
                 self.spare.push(old);
             }
             let every = self.s.every.max(1) as u64;
-            let show = self.refresh_n % every == 0 || self.paused_since.is_some();
+            let mut show = self.refresh_n % every == 0 || self.paused_since.is_some();
+            // a refresh between two pictures, on a surface that keeps nothing: the
+            // last one again (its frames and its motion are still there), or a new one
+            let mut again = false;
+            if always && !show {
+                let still_there = |seq: u64, slot: usize| self.frames.iter().any(|f| f.seq == seq && f.slot == slot);
+                let held = self.last_draw.filter(|d| {
+                    self.last_out.is_some()
+                        && still_there(d.a, d.s0)
+                        && d.b.is_none_or(|b| still_there(b, d.s1))
+                        && d.res.is_none_or(|r| self.jobs.iter().any(|j| j.res == r && j.done && j.a == d.a && Some(j.b) == d.b))
+                });
+                match (held, out) {
+                    (Some(d), Place::Drawn(fbo, rect)) => {
+                        self.e.output_drawn(gl, d.s0, d.s1, d.res, &d.o, fbo, rect, true);
+                        again = true;
+                    }
+                    _ => show = true,
+                }
+            }
             // (after a still, or a stall, the springs go on from where they
             // stood: they do not arrive in one refresh)
             let dt = period * missed.min(3) as f64 + period;
@@ -1624,7 +1803,7 @@ impl Live {
                 _ => 1.0,
             };
             self.keep.step(keep_target, 2.0 * std::f64::consts::PI * 2.0, dt);
-            let mut drew = false;
+            let mut drew = again;
             if show {
                 if let Some(a) = ai {
                     let (s0, ta, aseq) = (self.frames[a].slot, self.frames[a].t, self.frames[a].seq);
@@ -1697,8 +1876,8 @@ impl Live {
                     };
                     // the same picture as the texture already holds (a
                     // frame shown for several refreshes, a paused still) is
-                    // not drawn again (no GPU work for a
-                    // picture that does not change)
+                    // not drawn again (no GPU work for a picture that does not
+                    // change)
                     let plain = o.plain || res.is_none() || o.smooth_mix >= 0.999;
                     let key = if plain {
                         OutKey {
@@ -1723,12 +1902,13 @@ impl Live {
                             out,
                         }
                     };
-                    if self.last_out != Some(key) {
+                    if self.last_out != Some(key) || always {
                         match out {
                             Place::Texture(t) => self.e.output8(gl, s0, s1, res, &o, t),
-                            Place::Drawn(fbo, rect) => self.e.output_drawn(gl, s0, s1, res, &o, fbo, rect),
+                            Place::Drawn(fbo, rect) => self.e.output_drawn(gl, s0, s1, res, &o, fbo, rect, self.last_out == Some(key)),
                         }
                         self.last_out = Some(key);
+                        self.last_draw = Some(LastDraw { a: aseq, b: bseq, s0, s1, res, o });
                         drew = true;
                         self.stats.drawn += 1;
                     }
@@ -1759,7 +1939,7 @@ impl Live {
                 );
             }
             if timed {
-                self.queries.push_back((q0, self.push_query.take(), std::mem::take(&mut self.burst), self.out_query.take()));
+                self.queries.push_back((q0, self.push_query.take(), std::mem::take(&mut self.burst), self.out_query.take(), self.last_spent / self.cost_scale));
             } else {
                 self.spare.extend([Some(q0), self.push_query.take(), self.out_query.take()].into_iter().flatten());
             }
@@ -1862,7 +2042,7 @@ impl Live {
             }
             // learn the real cost: wall time of the slice against its plan
             let real = wall.elapsed().as_secs_f64() * 1000.0;
-            if spent > 0.05 {
+            if spent > 0.05 && (self.clock != Clock::Elapsed || self.gpu.is_empty()) {
                 let r = (real / (spent / self.cost_scale)).clamp(0.5, 20.0);
                 self.cost_scale = (0.85 * self.cost_scale + 0.15 * r).clamp(0.5, 20.0);
             }
@@ -1904,7 +2084,8 @@ impl Live {
         unsafe {
             self.e.begin_pair(gl, sa, sb, res);
             if self.clock != Clock::Stamps {
-                for (k, st) in self.steps.clone().into_iter().enumerate() {
+                let mut asked = Vec::with_capacity(self.steps.len());
+                for st in self.steps.clone() {
                     let q = (self.clock == Clock::Elapsed).then(|| gl.create_query().ok()).flatten();
                     if q.is_none() {
                         gl.finish();
@@ -1914,17 +2095,20 @@ impl Live {
                         gl.begin_query(glow::TIME_ELAPSED, q);
                     }
                     self.e.run(gl, st);
-                    let mut ns: u64 = 0;
-                    let cpu = if let Some(q) = q {
+                    if q.is_some() {
                         gl.end_query(glow::TIME_ELAPSED);
-                        let cpu = c.elapsed().as_secs_f64() * 1000.0;
-                        gl.get_query_parameter_u64_with_offset(q, glow::QUERY_RESULT, &mut ns as *mut u64 as usize);
-                        gl.delete_query(q);
-                        cpu
                     } else {
                         gl.finish();
-                        c.elapsed().as_secs_f64() * 1000.0
-                    };
+                    }
+                    asked.push((q, c.elapsed().as_secs_f64() * 1000.0));
+                }
+                // (read when all is on its way: one wait, not one for each step)
+                for (k, (q, cpu)) in asked.into_iter().enumerate() {
+                    let mut ns: u64 = 0;
+                    if let Some(q) = q {
+                        gl.get_query_parameter_u64_with_offset(q, glow::QUERY_RESULT, &mut ns as *mut u64 as usize);
+                        gl.delete_query(q);
+                    }
                     self.costs[k] = step_cost(if believable(ns) { ns as f64 / 1e6 } else { 0.0 }, cpu);
                 }
                 self.calibrated = true;
@@ -1959,6 +2143,26 @@ impl Live {
         }
     }
 
+    /// After a resize: the steps' costs measured now, on whatever lies in the first
+    /// two slots, so that the first pair of the new film need not be.
+    pub unsafe fn learn_costs(&mut self, gl: &glow::Context) {
+        if !self.e.has_flow() || !self.ran || self.calibrated || self.ring < 2 {
+            return;
+        }
+        unsafe {
+            for s in 0..2 {
+                self.e.gray(gl, s);
+            }
+            self.e.begin_pair(gl, 0, 1, 0);
+            for st in self.steps.clone() {
+                self.e.run(gl, st);
+            }
+            self.measure_steps(gl, 0, 1, 0);
+            self.step_costs = self.steps.iter().copied().zip(self.costs.iter().copied()).collect();
+            Engine::release_units(gl);
+        }
+    }
+
     /// Total planned GPU ms of one pair (for reports).
     pub fn pair_ms(&self) -> f64 {
         self.costs.iter().sum::<f64>() / 1.15
@@ -1969,7 +2173,7 @@ impl Live {
         unsafe {
             let es = self.clock == Clock::Elapsed;
             let disjoint = es && !self.queries.is_empty() && gl.get_parameter_i32(GPU_DISJOINT) != 0;
-            while let Some(&(q, qp, burst, qo)) = self.queries.front() {
+            while let Some(&(q, qp, burst, qo, planned)) = self.queries.front() {
                 let ready = |x: glow::Query| gl.get_query_parameter_u32(x, glow::QUERY_RESULT_AVAILABLE) != 0;
                 if self.queries.len() < 8 && !(ready(q) && qp.is_none_or(ready) && qo.is_none_or(ready)) {
                     break;
@@ -1985,8 +2189,14 @@ impl Live {
                     parts[i] = v;
                     self.spare.push(x);
                 }
-                if es && (disjoint || !believable(ns)) {
+                if es && (disjoint || ns == 0 || !believable(ns)) {
                     continue;
+                }
+                // a phone's chip changes its clock with the load: what the steps
+                // cost was measured once, how it is now is learnt as it goes
+                if es && planned > 0.05 && !burst {
+                    let r = (parts[0] as f64 / 1e6 / planned).clamp(0.05, 20.0);
+                    self.cost_scale = (0.85 * self.cost_scale + 0.15 * r).clamp(0.05, 20.0);
                 }
                 let ms = ns as f64 / 1e6;
                 if ms > 1.5 && self.debug {
@@ -2022,6 +2232,10 @@ impl Live {
         // times to go by: then only when it is far over)
         let over = self.stats.gpu_ms_p95 > self.budget_ms && self.gpu.len() >= 30
             || self.stats.gpu_ms_p95 > 2.0 * self.budget_ms && self.gpu.len() >= 4;
+        // a phone's chip at rest runs slowly and takes long for little: over its
+        // budget counts there only when refreshes are missed as well
+        let phone = self.clock != Clock::Stamps;
+        let over = over && (!phone || now - self.last_missed_at < 2.0);
         self.over_budget_since = if over { self.over_budget_since.or(Some(now)) } else { None };
         if now < self.cooldown_until || now - self.segment_start < 1.0 {
             // what happened during the step's own crossfade does not count
@@ -2034,13 +2248,17 @@ impl Live {
             && !self.stay_down
             && now - self.last_trip_at.max(self.last_event_at) > self.up_after
             && self.over_budget_since.is_none()
-            && self.stats.gpu_ms_p95 < 0.6 * self.budget_ms
+            && (self.stats.gpu_ms_p95 < 0.6 * self.budget_ms || phone && now - self.last_missed_at > self.up_after)
         {
             // (it held for a minute since the last time up: a new count)
             if now - self.last_recover_at > 60.0 && self.last_trip_at - self.last_recover_at > 60.0 {
                 self.up_after = UP_AFTER_S;
             }
             self.level = up(self.level, self.s.mode);
+            // (the light settings are there already: that step would change nothing)
+            if self.light && self.level == 1 {
+                self.level = 0;
+            }
             self.stats.recoveries += 1;
             self.last_recover_at = now;
             self.cooldown_until = now + 2.0;
@@ -2057,8 +2275,8 @@ impl Live {
         // Off wholly (judder) only for a card that is itself too slow for
         // the blend, for two whole seconds. Late and dropped frames come
         // from the processor, the disk or another program as well, and the
-        // blend costs next to nothing (review, 22 Dec: two dropped frames
-        // switched it off on a fast card doing nothing).
+        // blend costs next to nothing (two dropped frames once switched it off
+        // on a fast card doing nothing).
         let off = down(self.level, self.s.mode) >= 3;
         if off && !self.s.may_stop {
             return;
@@ -2090,6 +2308,9 @@ impl Live {
                 self.up_after = (self.up_after * 2.0).min(600.0);
             }
             self.level = down(self.level, self.s.mode);
+            if self.light && self.level == 1 {
+                self.level = 2;
+            }
             self.stats.fallbacks += 1;
             self.stats.reason = w;
             self.last_trip_at = now;
@@ -2148,31 +2369,16 @@ impl Live {
         self.shown_pts
     }
 
-    /// Where to put mpv, paused, so its frame is the one shown (round 6
-    /// review 7). Labels come from mpv's time notifications, which race
-    /// the renders: in a run they can sit a frame late or early. mpv,
-    /// paused, is on the newest frame it gave (`mpv_pos`, exact), so the
-    /// newest labelled frame's error is measured there (one `frame` per
-    /// unlabelled frame after it) and taken off the shown frame's label.
-    /// An error over a frame and a half means something else: the label.
-    pub fn still_target(&self, mpv_pos: f64, frame: f64) -> Option<(f64, f64)> {
-        let shown = self.shown_pts?;
-        let i = self.frames.iter().position(|f| f.seq == self.shown_seq)?;
-        let (j, label) = self.frames.iter().enumerate().rev().find_map(|(j, f)| f.pts.map(|p| (j, p)))?;
-        if j < i || frame <= 0.0 {
-            return Some((shown, 0.0));
-        }
-        let after = (self.frames.len() - 1 - j) as f64;
-        let err = label + after * frame - mpv_pos;
-        if err.abs() > 1.5 * frame {
-            return Some((shown, err));
-        }
-        // whole frames only (the labels are frame times)
-        let fix = (err / frame).round() * frame;
-        Some((shown - fix, err))
+    /// Where to put mpv, paused, so its frame is the one shown, and how far
+    /// the shown frame's label was off (`still_time`). `frame`: one frame
+    /// of the film in seconds; `speed`: the speed it plays at.
+    pub fn still_target(&self, mpv_pos: f64, frame: f64, speed: f64) -> Option<(f64, f64)> {
+        let shown = self.frames.iter().position(|f| f.seq == self.shown_seq)?;
+        let held: Vec<_> = self.frames.iter().skip(shown).map(|f| (f.raw.map(|r| (r, f.step)), f.pts)).collect();
+        still_time(&held, mpv_pos, frame, speed)
     }
 
-    /// Step the guard back up to the engine (the viewer chose it again).
+    /// Step the guard back up to the engine (the user chose it again).
     pub fn rearm(&mut self) {
         self.level = 0;
         self.stay_down = false;
@@ -2185,7 +2391,7 @@ impl Live {
     pub unsafe fn destroy(mut self, gl: &glow::Context) {
         unsafe {
             self.drop_all(gl);
-            for (a, b, _, c) in self.queries.drain(..) {
+            for (a, b, _, c, _) in self.queries.drain(..) {
                 gl.delete_query(a);
                 for x in [b, c].into_iter().flatten() {
                     gl.delete_query(x);
@@ -2203,9 +2409,158 @@ impl Live {
     }
 }
 
+/// The media time of a paused picture. `held`: the frames from the one shown
+/// to the newest, each as (when it was to be seen, and how far that can be
+/// trusted against the one before it; its label).
+///
+/// The labels come from mpv's time notifications, which race the renders: one
+/// label can sit a frame early or late, and a whole run of them too. mpv,
+/// paused, stands on the newest frame it gave (`mpv_pos`, exact), and the
+/// times the frames were to be seen at lie as far apart as the frames in the
+/// film. So from there back, frame by frame: a label that lies where it should
+/// is that frame's time, else whole frames are counted. The second value is
+/// how far the shown frame's label was off.
+/// (Only while mpv still stands there: after a seek its position is another.)
+fn still_time(held: &[(Option<(f64, Apart)>, Option<f64>)], mpv_pos: f64, frame: f64, speed: f64) -> Option<(f64, f64)> {
+    let label = held.first()?.1;
+    let as_it_is = label.map(|l| (l, 0.0));
+    if frame <= 0.0 || speed <= 0.0 {
+        return as_it_is;
+    }
+    // (mpv's position is another thing's: the sound's, playing on past the
+    // last picture)
+    if held.last()?.1.is_some_and(|l| (l - mpv_pos).abs() > 4.5 * frame) {
+        return as_it_is;
+    }
+    // the time of the frame gone back to, and how far its label was off
+    let (mut time, mut off) = (mpv_pos, 0.0);
+    for w in held.windows(2).rev() {
+        let ((Some((r0, _)), l0), (Some((r1, step)), l1)) = (w[0], w[1]) else { return as_it_is };
+        let apart = (r1 - r0) * speed;
+        // (at a start mpv's times jump far ahead once the sound runs: nothing
+        // can be counted across that. The labels jumping ahead is another
+        // thing: some of mpv's notices were merged into one; and backwards:
+        // the first after a seek can be the time asked for, not its own)
+        let by_labels = l0.zip(l1).map_or(frame, |(a, b)| (b - a).max(0.0));
+        if step != Apart::Anything && (apart <= 0.0 || apart - by_labels > 3.5 * frame) {
+            return as_it_is;
+        }
+        off = l1.map_or(off, |l| time - l);
+        // its label, as far off as the next one was; its label as it is
+        // (at a rate that varies two can lie close, where the plan says so)
+        let least = if step == Apart::Right { 0.0 } else { 0.5 * frame };
+        let labels = [l0.map(|l| l + off), l0].into_iter().flatten().filter(|t| time - t > least);
+        let beside = |t: &f64| (time - t - apart).abs();
+        let label = match step {
+            Apart::Right => labels.into_iter().find(|t| beside(t) < 0.5 * frame),
+            Apart::PlayedOn => labels.into_iter().filter(|t| beside(t) < 0.5 * frame + 0.035).min_by(|a, b| beside(a).total_cmp(&beside(b))),
+            Apart::Anything => labels.into_iter().find(|t| time - t < 3.5 * frame),
+        };
+        // else so many whole frames (where the plan says nothing: its label
+        // up to a second back, frames were let go there; or one)
+        let whole = if step != Apart::Anything { (apart / frame).round().max(1.0) * frame } else { l0.map(|l| time - l).filter(|b| *b < 1.0).map_or(frame, |b| b.max(frame)) };
+        time = label.unwrap_or(time - whole);
+    }
+    Some((time.max(0.0), label.map_or(0.0, |l| l - time)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What the player held at real pauses (a film with its frame number in the
+    /// picture): the frame on screen is the truth.
+    #[test]
+    fn a_paused_pictures_time() {
+        let run = |raws: &[f64], labels: &[f64], pos: f64, fps: f64| {
+            let held: Vec<_> = raws.iter().zip(labels).map(|(r, l)| (Some((*r, Apart::Right)), Some(*l))).collect();
+            (still_time(&held, pos, 1.0 / fps, 1.0).unwrap().0 * fps).round()
+        };
+        let (film, fast) = (24000.0 / 1001.0, 60.0);
+        // all labels right
+        assert_eq!(run(&[2.9068, 2.9488, 2.9898, 3.0318], &[2.169, 2.211, 2.252, 2.294], 2.294, film), 52.0);
+        // two behind, each of them, no frame lost: whole steps
+        assert_eq!(run(&[1.0, 1.042, 1.083], &[5.0, 5.042, 5.083], 5.167, film), 122.0);
+        // the newest alone carries the label of the one before it
+        assert_eq!(run(&[2.9068, 2.9488, 2.9898, 3.0318, 3.0738], &[2.169, 2.211, 2.252, 2.294, 2.294], 2.336, film), 52.0);
+        // two and three frames behind since the start
+        assert_eq!(run(&[2.9415, 2.9839, 3.0262, 3.0675, 3.1097], &[1.043, 1.084, 1.126, 1.168, 1.21], 1.293, film), 27.0);
+        assert_eq!(run(&[2.9513, 2.9924, 3.0345, 3.0766], &[1.502, 1.543, 1.585, 1.627], 1.752, film), 39.0);
+        // one frame ahead, and the two newest right by chance
+        let raws = [36.5342, 36.5512, 36.5682, 36.5842, 36.6012, 36.6182, 36.6342, 36.6512, 36.6682];
+        let labels = [18.9, 18.917, 18.933, 18.95, 18.967, 18.983, 18.999, 19.0, 19.017];
+        assert_eq!(run(&raws, &labels, 19.017, fast), 1133.0);
+        // a frame mpv let go on the way
+        let raws = [49.2860, 49.3031, 49.3192, 49.3362, 49.3533, 49.3693, 49.4034, 49.4194];
+        let labels = [26.9, 26.917, 26.933, 26.95, 26.967, 26.983, 27.0, 27.017];
+        assert_eq!(run(&raws, &labels, 27.033, fast), 1614.0);
+        // paused at once after a start: the times jump, the label stays
+        assert_eq!(run(&[2.1916, 2.8137, 2.8483, 2.8659], &[0.0, 0.017, 0.167, 0.2], 0.2, fast), 0.0);
+        // a moment after a rough start: mpv merged its notices, the labels jump
+        assert_eq!(run(&[2.8627, 2.9037, 2.9457, 2.9877], &[0.042, 0.125, 0.209, 0.417], 0.459, film), 8.0);
+        // paused, played on and paused again: three frames gone at the resume,
+        // the labels one frame there and four at the next
+        let raws = [23.4844, 23.5385, 23.5545, 23.5715, 23.5885, 23.6045, 23.6215, 23.6385];
+        let labels = [34.1, 34.117, 34.183, 34.2, 34.217, 34.233, 34.25, 34.267];
+        let held: Vec<_> = raws.iter().zip(labels).enumerate().map(|(i, (r, l))| (Some((*r, if (1..6).contains(&i) { Apart::PlayedOn } else { Apart::Right })), Some(l))).collect();
+        assert_eq!(still_time(&held, 34.267, 1.0 / fast, 1.0).unwrap().0, 34.1);
+        // the first frame after an arrow's seek still has the time asked for,
+        // seconds beside where it landed
+        assert_eq!(run(&[7.0, 7.042, 7.083], &[25.0, 22.022, 22.064], 22.064, film), 527.0);
+        assert_eq!(run(&[7.0, 7.042, 7.083], &[20.0, 22.022, 22.064], 22.064, film), 527.0);
+        assert_eq!((still_time(&[(Some((7.0, Apart::Anything)), None)], 21.98, 1.0 / film, 1.0).unwrap().0 * film).round(), 527.0);
+        // the last picture alone, the sound a second past it
+        assert_eq!(run(&[7.0], &[22.0], 23.0, film), (22.0 * film).round());
+        // the same as the player holds it: that frame without a label, mpv's
+        // plan anything at the first few
+        let plan = [9.6563, 9.7417, 9.7418, 9.7847, 9.8275].map(|r| Some((r, Apart::Anything)));
+        let held: Vec<_> = plan.into_iter().zip([None, Some(8.05), Some(8.091), Some(8.133), Some(8.175)]).collect();
+        assert_eq!((still_time(&held, 8.175, 1.0 / film, 1.0).unwrap().0 * film).round(), 192.0);
+        // a pause while mpv let a frame go, the labels one ahead only there:
+        // two of them fit, the plan says which
+        let raws = [30.0192, 30.0369, 30.0544, 30.0709, 30.0884, 30.1058, 30.1395, 30.1568];
+        let labels = [16.933, 16.95, 16.967, 16.983, 17.0, 17.017, 17.067, 17.084];
+        let held: Vec<_> = raws.iter().zip(labels).enumerate().map(|(i, (r, l))| (Some((*r, if i < 6 { Apart::Right } else { Apart::PlayedOn })), Some(l))).collect();
+        assert_eq!((still_time(&held, 17.067, 1.0 / fast, 1.0).unwrap().0 * fast).round(), 1016.0);
+        // the sound goes on past the last picture: the label
+        assert_eq!(run(&[7.0, 7.042, 7.083], &[22.0, 22.042, 22.083], 22.4, film), (22.0 * film).round());
+        // twice the speed: the same film in half the time
+        let held = [(Some((1.0, Apart::Right)), Some(5.0)), (Some((1.0208, Apart::Right)), Some(5.042)), (Some((1.0417, Apart::Right)), Some(5.083))];
+        assert_eq!((still_time(&held, 5.125, 1.0 / film, 2.0).unwrap().0 * film).round(), (5.042 * film).round());
+        // a new speed on the way: mpv's times jump there, the labels do not
+        let held = [(Some((1.0, Apart::Right)), Some(13.138)), (Some((1.0613, Apart::Anything)), Some(13.18)), (Some((1.0995, Apart::Anything)), Some(13.222))];
+        assert_eq!(still_time(&held, 13.222, 1.0 / film, 1.1).unwrap().0, 13.138);
+        // the same, slower, and every label one frame behind since the start
+        let raws = [37.6779, 37.7219, 37.7699, 37.8288, 37.8750, 37.9212];
+        let held: Vec<_> = raws.iter().zip([11.094, 11.136, 11.178, 11.22, 11.261, 11.303]).enumerate().map(|(i, (r, l))| (Some((*r, if i < 3 { Apart::Right } else { Apart::Anything })), Some(l))).collect();
+        assert_eq!((still_time(&held, 11.345, 1.0 / film, 1.0 / 1.1).unwrap().0 * film).round(), 267.0);
+        // the same at 60 frames a second: the jump is three frames long there,
+        // one frame has no label, and the ones before it are one ahead
+        let raws = [43.1335, 43.1505, 43.1675, 43.1835, 43.2468, 43.2623];
+        let labels = [Some(17.3), Some(17.317), Some(17.333), None, Some(17.35), Some(17.367)];
+        let held: Vec<_> = raws.iter().zip(labels).enumerate().map(|(i, (r, l))| (Some((*r, if i < 3 { Apart::Right } else { Apart::Anything })), l)).collect();
+        assert_eq!((still_time(&held, 17.367, 1.0 / fast, 1.1).unwrap().0 * fast).round(), 1037.0);
+        // a new speed, and the labels one ahead where the plan goes on as
+        // before (they come in fours, with the frames of a beat taken out);
+        // the frames before it were moved to the new speed by our own clock
+        let raws = [39.3254, 39.3713, 39.4038, 39.4118, 39.4577];
+        let labels = [13.9306, 13.9723, 14.0557, 14.0974, 14.1391];
+        let held: Vec<_> = raws.iter().zip(labels).enumerate().map(|(i, (r, l))| (Some((*r, if i < 3 { Apart::Right } else { Apart::Anything })), Some(l))).collect();
+        assert_eq!((still_time(&held, 14.1391, 1.0 / film, 1.0 / 1.1).unwrap().0 * film).round(), 335.0);
+        // the sound's jitter in the times, 60 frames a second: no part of a
+        // frame adds up over the ring
+        let held: Vec<_> = (0..9).map(|i| (Some((i as f64 / 60.0 + i as f64 * 0.001, Apart::Right)), Some((1000 + i - 1) as f64 / 60.0))).collect();
+        assert_eq!((still_time(&held, 1008.0 / 60.0, 1.0 / fast, 1.0).unwrap().0 * 60.0).round(), 1000.0);
+        // a frame rate that varies: the labels' own steps
+        let held = [(Some((0.0, Apart::Right)), Some(7.0)), (Some((0.1, Apart::Right)), Some(7.1)), (Some((0.116, Apart::Right)), Some(7.116)), (Some((0.2, Apart::Right)), Some(7.2))];
+        assert_eq!(still_time(&held, 7.2, 1.0 / 30.0, 1.0), Some((7.0, 0.0)));
+        // a still (mpv's own redraw at a new size) and a frame with no label
+        assert_eq!(still_time(&[(None, Some(3.0))], 3.0, 0.04, 1.0), Some((3.0, 0.0)));
+        // the one frame held, its label the time asked for: mpv's own
+        assert_eq!(still_time(&[(None, Some(3.0))], 3.03, 0.04, 1.0).unwrap().0, 3.03);
+        assert_eq!(still_time(&[(Some((1.0, Apart::Right)), None), (Some((1.04, Apart::Right)), Some(3.04))], 3.04, 0.04, 1.0).unwrap().0, 3.0);
+        assert_eq!(still_time(&[], 3.0, 0.04, 1.0), None);
+    }
 
     #[test]
     fn the_guards_steps() {

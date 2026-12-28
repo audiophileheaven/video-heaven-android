@@ -349,6 +349,14 @@ FN(jdouble, renderSecond)(JNIEnv *env, jobject self, jlong h) {
     return s < -1e15 ? (jdouble)__builtin_nan("") : s;
 }
 
+// The picture drawn last, made for Dolby Vision alone (profile 5): 1 drawn with the numbers that came with it, -1 without them, its colours are wrong; 0: an ordinary
+// picture. (Ours: native/patches/mpv-06-dolby-vision.patch.)
+int ahv_dovi_drawn(mpv_render_context *ctx);
+FN(jint, renderDolby)(JNIEnv *env, jobject self, jlong h) {
+    (void)env; (void)self;
+    return core(h)->render ? ahv_dovi_drawn(core(h)->render) : 0;
+}
+
 // The picture is taken and not drawn.
 FN(void, renderSkip)(JNIEnv *env, jobject self, jlong h) {
     (void)env; (void)self;

@@ -38,6 +38,9 @@ class Session(private val app: Application, private val player: Player) {
     private var describedLength = -1L
     private var serving = false
 
+    /** Who may press our keys for us: the screen, while a film is on it (`MainActivity`). */
+    val control get() = media?.controller
+
     private fun open(): MediaSession = media ?: MediaSession(app, "Audiophile Heaven Video Player").also { m ->
         media = m
         m.setCallback(object : MediaSession.Callback() {

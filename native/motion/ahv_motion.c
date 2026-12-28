@@ -5,6 +5,7 @@
 #include <jni.h>
 #include <string.h>
 #include "ah_interp.h"
+#include "ahv_moves.h"
 
 #define FN(ret, name) JNIEXPORT ret JNICALL Java_com_audiophileheaven_video_motion_Engine_##name
 #define E(h) ((ahi *)(intptr_t)(h))
@@ -33,6 +34,14 @@ FN(void, set)(JNIEnv *env, jobject self, jlong h, jint mode, jint every, jfloat 
 FN(jboolean, rate)(JNIEnv *env, jobject self, jlong h, jdouble fps) { (void)env; (void)self; return ahi_frame_rate(E(h), fps) != 0; }
 FN(jdouble, ahead)(JNIEnv *env, jobject self, jlong h) { (void)env; (void)self; return ahi_ahead(E(h)); }
 FN(jboolean, resize)(JNIEnv *env, jobject self, jlong h, jint w, jint high) { (void)env; (void)self; return ahi_resize(E(h), w, high) != 0; }
+// Does it move anything here (ahv_moves.c)? "1", "0" or "?", then how that was measured. The engine is small afterwards: only for one that is let go then.
+FN(jbyteArray, look)(JNIEnv *env, jobject self, jlong h, jboolean upright) {
+    (void)self;
+    char b[240] = "?its size could not be changed";
+    int w = upright ? 360 : 640, high = upright ? 640 : 360;
+    if (ahi_resize(E(h), w, high)) { int m = ahv_motion_moves(E(h), w, high, b + 1, sizeof b - 1); b[0] = m > 0 ? '1' : m ? '?' : '0'; }
+    return bytes(env, b);
+}
 // The place for the next frame: its framebuffer above, its number below. 0: none.
 FN(jlong, begin)(JNIEnv *env, jobject self, jlong h, jdouble now) {
     (void)env; (void)self;
@@ -50,4 +59,4 @@ FN(void, pause)(JNIEnv *env, jobject self, jlong h, jboolean on, jdouble now) { 
 FN(void, flush)(JNIEnv *env, jobject self, jlong h, jdouble now, jboolean film) { (void)env; (void)self; ahi_flush(E(h), now, film); }
 FN(jdouble, shown)(JNIEnv *env, jobject self, jlong h) { (void)env; (void)self; return ahi_shown(E(h)); }
 FN(jbyteArray, stats)(JNIEnv *env, jobject self, jlong h) { (void)self; char b[2048]; ahi_stats(E(h), b, sizeof b); return bytes(env, b); }
-FN(jbyteArray, measure)(JNIEnv *env, jobject self, jlong h) { (void)self; char b[8192]; ahi_measure(E(h), b, sizeof b); return bytes(env, b); }
+

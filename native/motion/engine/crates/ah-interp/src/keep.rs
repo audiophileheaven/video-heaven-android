@@ -7,7 +7,7 @@
 //! active texture, the 2D and 2D-array textures and the samplers of units 0 to 8,
 //! the storage buffer binding, and blending, scissor, depth, stencil, culling, dithering,
 //! discarding and the colour mask (off while the engine works). Left empty
-//! afterwards: image units 0 to 7 and storage blocks 0 to 2. Never touched: buffers
+//! afterwards: image units 0 to 3 and storage blocks 0 to 2. Never touched: buffers
 //! for vertices, pixels and uniforms, external textures, the clear colour.
 
 use glow::HasContext;
@@ -81,7 +81,7 @@ impl Keep {
 
     pub unsafe fn put_back(self, gl: &glow::Context) {
         unsafe {
-            for u in 0..8 {
+            for u in 0..4 {
                 gl.bind_image_texture(u, None, 0, false, 0, glow::READ_ONLY, glow::RGBA8);
             }
             for b in 0..3 {

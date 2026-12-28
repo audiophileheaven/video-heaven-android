@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Audiophile Heaven Video Player: the guard per tile (Vision Engine plan,
-// fix 2). The consistency pass sums, per tile of 16 x 16 flow texels, the
-// warp residual, the plain difference and the pixel count (as it sums them
-// for the whole frame). Here each tile turns its sums, smoothed over its
-// 3 x 3 neighbourhood (a tent), into its share of the whole-frame guard:
-// when the frame's guard falls back (a spinning fan, a big jump), only the
+// Audiophile Heaven Video Player: the guard per tile (fix 2 in lib.rs).
+// The consistency pass sums, per tile of 16 x 16 flow texels, the warp
+// residual, the plain difference and the pixel count (as it sums them for
+// the whole frame). Here each tile turns its sums, smoothed over its 3 x 3
+// neighbourhood (a tent), into its share of the whole-frame guard: when
+// the frame's guard falls back (a spinning fan, a big jump), only the
 // areas the flow cannot explain take it, and the rest keeps its motion; a
 // frame whose guard stays off is drawn exactly as before.
 //   phase 0: zero the sums (before the consistency pass)

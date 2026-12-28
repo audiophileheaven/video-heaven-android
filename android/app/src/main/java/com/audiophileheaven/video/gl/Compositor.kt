@@ -221,6 +221,10 @@ class Compositor(private val onReady: (Surface) -> Unit, private val onFailed: (
     }
 
     /** This driver paints into pictures of floats: every phone of the last ten years, but the rules of OpenGL ES 3.0 leave it open. */
+    /** The graphics can read a decoder's own values (GL_EXT_YUV_target); null: not looked yet. For the page with the numbers. */
+    @Volatile var raw: Boolean? = null
+        private set
+
     private val floats by lazy { glGetString(GL_EXTENSIONS).orEmpty().let { "GL_EXT_color_buffer_float" in it || "GL_EXT_color_buffer_half_float" in it } }
 
     /** Compute shaders: OpenGL ES 3.1 or newer, what smooth motion needs at least. False too while nobody has looked yet. */
@@ -248,11 +252,19 @@ class Compositor(private val onReady: (Surface) -> Unit, private val onFailed: (
         private set
 
     /** So many pictures a second would suit what is played (0: no wish). Android decides, without any flicker, or leaves it. */
-    fun wish(rate: Float) {
-        if (rate == wished) return
+    fun wish(rate: Float, made: Boolean = false) {
+        if (rate == wished && made == ownRate) return
         wished = rate
+        ownRate = made
         gl.post { guarded { tellRate() } }
     }
+
+    /**
+     * We make the pictures ourselves, so many a second: then the wish is an app's own ("default"). A film's ("fixed source") counts only within the
+     * range the phone keeps to by itself: where that ends at 60, such a wish for 120 changes nothing (Android's RefreshRateSelector, 11 to 17: only
+     * default or exact wishes of the window in front may go beyond it). docs/MOTION-NOT-SEEN.md
+     */
+    @Volatile private var ownRate = false
 
     /** The window that was told a rate: only that one ever hears "no wish". "As filmed" asks Android nothing at all, as in 0.5.0. */
     private var toldTo: Surface? = null
@@ -261,7 +273,7 @@ class Compositor(private val onReady: (Surface) -> Unit, private val onFailed: (
         val s = windowOf ?: return
         if (wished == 0f && toldTo !== s) return
         toldTo = if (wished == 0f) null else s
-        if (android.os.Build.VERSION.SDK_INT >= 30 && s.isValid) runCatching { s.setFrameRate(wished, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE) }.onFailure { Log.i(TAG, "no rate of its own: ${it.message}") }
+        if (android.os.Build.VERSION.SDK_INT >= 30 && s.isValid) runCatching { s.setFrameRate(wished, if (ownRate) Surface.FRAME_RATE_COMPATIBILITY_DEFAULT else Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE) }.onFailure { Log.i(TAG, "no rate of its own: ${it.message}") }
     }
 
     /** Another drawer used the context: everything we rely on set again. */
@@ -320,10 +332,14 @@ class Compositor(private val onReady: (Surface) -> Unit, private val onFailed: (
         }
     }
 
+    /** The motion's pictures have so many lines at most, whatever the screen has. Any thread; from the film's next picture on. */
+    @Volatile var lines = 1080
     @Volatile private var slotW = 0
     @Volatile private var slotH = 0
     private var screenLong = 0
-    private var screenShort = 0
+    /** The most lines that were seen of this screen, the phone lying down. Any thread. */
+    @Volatile var screenShort = 0
+        private set
     /** The engine is being got ready beside the film. */
     @Volatile var warming = false
         private set
@@ -335,7 +351,7 @@ class Compositor(private val onReady: (Surface) -> Unit, private val onFailed: (
     private fun moving(): Boolean {
         val smooth = smooth ?: return false
         if (!motion || smooth.refused.isNotEmpty() || aspect < 0.01f) return false
-        val (w, h) = Motion.size(aspect, screenLong, screenShort)
+        val (w, h) = Motion.size(aspect, screenLong, screenShort, lines)
         slotW = w
         slotH = h
         if (smooth.ready) return true
@@ -344,8 +360,16 @@ class Compositor(private val onReady: (Surface) -> Unit, private val onFailed: (
             onTry?.invoke()
             warming = true
             Thread({
-                val why = smooth.warm(w, h)
-                gl.post { warm = why.orEmpty(); warming = false }
+                val why = smooth.warm(w, h, !lookedAt)
+                gl.post {
+                    warm = why.orEmpty()
+                    warming = false
+                    // (looked at, and it moves nothing here: tomorrow neither)
+                    if (smooth.refused.isNotEmpty()) {
+                        unable = true
+                        onSmooth?.invoke(false)
+                    }
+                }
             }, "ahv-warm").start()
             return false
         }
@@ -361,6 +385,8 @@ class Compositor(private val onReady: (Surface) -> Unit, private val onFailed: (
     @Volatile var onSmooth: ((Boolean) -> Unit)? = null
     /** Called before the graphics driver gets something of the engine: its shaders to make ready, or the engine itself. */
     @Volatile var onTry: (() -> Unit)? = null
+    /** This version of the app has seen the engine move something on this version of the system: not looked at again. Any thread. */
+    @Volatile var lookedAt = false
     /** The driver did not take the engine; it will not take it tomorrow either. */
     @Volatile var unable = false
         private set
@@ -506,11 +532,6 @@ class Compositor(private val onReady: (Surface) -> Unit, private val onFailed: (
         gl.post { resting = 0; if (moves) beat() }
     }
 
-    /** What each step of the motion costs the graphics chip now, as text; empty when it does not run. */
-    fun measureMotion(then: (String) -> Unit) {
-        gl.post { then(runCatching { smooth?.measure().orEmpty().also { ours() } }.getOrDefault("")) }
-    }
-
     private fun counted(ns: Long) {
         paints++
         paintNs += ns
@@ -545,10 +566,16 @@ class Compositor(private val onReady: (Surface) -> Unit, private val onFailed: (
     }
 
     /** This canvas, as large as the picture stands on the screen now. */
+    /**
+     * How large it is painted: as it stands on the screen. Through the motion never larger than the pictures that go into it: they hold no more, and the last pass
+     * over the whole canvas at every beat is nearly all that the motion costs. (Put on the screen it is enlarged softly, as every canvas is.)
+     */
+    private fun asPainted(side: Float): Int = (side * if (moves && slotW > 0) minOf(1f, slotW / rect[2].coerceAtLeast(1f), slotH / rect[3].coerceAtLeast(1f)) else 1f).toInt().coerceIn(16, 8192)
+
     private fun canvasFor(i: Int) {
         place(width.toFloat().coerceAtLeast(16f), height.toFloat().coerceAtLeast(16f), rect)
-        val w = rect[2].toInt().coerceIn(16, 8192)
-        val h = rect[3].toInt().coerceIn(16, 8192)
+        val w = asPainted(rect[2])
+        val h = asPainted(rect[3])
         if (w != canvasW[i] || h != canvasH[i]) {
             dropCanvas(i)
             glGenFramebuffers(1, canvas, i)
@@ -564,7 +591,7 @@ class Compositor(private val onReady: (Surface) -> Unit, private val onFailed: (
             check(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) { "no room for a picture of $w by $h" }
             canvasW[i] = w
             canvasH[i] = h
-            onScreen = w to h
+            onScreen = rect[2].toInt() to rect[3].toInt()
             blank = true
         }
     }
@@ -752,6 +779,7 @@ class Compositor(private val onReady: (Surface) -> Unit, private val onFailed: (
         idle = EGL14.eglCreatePbufferSurface(display, config, intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
         check(EGL14.eglMakeCurrent(display, idle, idle, context)) { "cannot start GLES 3" }
         Log.i(TAG, "GLES ${glGetString(GL_VERSION)} on ${glGetString(GL_RENDERER)}")
+        raw = " GL_EXT_YUV_target " in " ${glGetString(GL_EXTENSIONS)} "
         steps = Regex("""ES (\d+)\.(\d+)""").find(glGetString(GL_VERSION).orEmpty())?.groupValues?.let { it[1].toInt() * 10 + it[2].toInt() >= 31 } == true
 
         picture = program(VERT, PICTURE)
@@ -888,7 +916,7 @@ class Compositor(private val onReady: (Surface) -> Unit, private val onFailed: (
         glClear(GL_COLOR_BUFFER_BIT)
         if (hasPicture) drawPicture(w, h, alpha)
         // (painted for another size: once the size rests it is painted anew, also while the film is paused)
-        if (painter != null && hasPicture && (rect[2].toInt() != canvasW[front] || rect[3].toInt() != canvasH[front])) {
+        if (painter != null && hasPicture && (asPainted(rect[2]) != canvasW[front] || asPainted(rect[3]) != canvasH[front])) {
             gl.removeCallbacks(anew)
             gl.postDelayed(anew, 90)
         }

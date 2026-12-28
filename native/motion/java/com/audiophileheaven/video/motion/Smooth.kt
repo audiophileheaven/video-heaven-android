@@ -21,6 +21,7 @@ internal object Engine {
     external fun rate(e: Long, fps: Double): Boolean
     external fun ahead(e: Long): Double
     external fun resize(e: Long, w: Int, h: Int): Boolean
+    external fun look(e: Long, upright: Boolean): ByteArray
     external fun begin(e: Long, now: Double): Long
     external fun end(e: Long, slot: Int, seen: Double, media: Double, now: Double)
     external fun still(e: Long, slot: Int, media: Double, now: Double)
@@ -29,7 +30,6 @@ internal object Engine {
     external fun flush(e: Long, now: Double, film: Boolean)
     external fun shown(e: Long): Double
     external fun stats(e: Long): ByteArray
-    external fun measure(e: Long): ByteArray
 }
 
 /**
@@ -44,6 +44,8 @@ class Smooth : Motion {
     @Volatile override var playing = false
     @Volatile override var speed = 1.0
     @Volatile override var fps = 0.0
+    @Volatile override var looked = ""
+        private set
 
     /** The engine's own numbers, once a second while it runs (JSON), for any thread. */
     @Volatile override var report = ""
@@ -166,6 +168,12 @@ class Smooth : Motion {
         Engine.pause(e, paused, now)
     }
 
+    @Volatile private var fresh = false
+
+    override fun anew() {
+        fresh = true
+    }
+
     private fun tell() {
         val r = (if (fps in 1.0..300.0) fps else 25.0) * speed.coerceIn(0.1, 8.0)
         if (r != toldRate) {
@@ -175,15 +183,14 @@ class Smooth : Motion {
         val mode = if (rate > 0) 2 else 0
         // (sixty on a screen that beats 120 times: a new one every second beat)
         val every = if (rate in 1..75 && period < 1 / 95.0) 2 else 1
-        if (mode != toldMode || every != toldEvery) {
+        if (mode != toldMode || every != toldEvery || fresh) {
+            fresh = false
             toldMode = mode
             toldEvery = every
-            Engine.set(e, mode, every, 0f)
+            // (being told anything, the engine goes back to all it can)
+            Engine.set(e, mode, every, com.audiophileheaven.video.play.Verdict.LOAD)
         }
     }
-
-    /** What each step costs the graphics chip, measured now (the picture stands still for it). */
-    override fun measure(): String = if (e == 0L) "" else Engine.measure(e).toString(Charsets.UTF_8)
 
     companion object {
         private const val TAG = "ahv-motion"
@@ -193,7 +200,7 @@ class Smooth : Motion {
      * The driver keeps what it made of the engine's shaders. Made once in a context of its own on another thread, while the film
      * plays on: the real one then begins in a moment instead of in seconds.
      */
-    override fun warm(w: Int, h: Int): String? = runCatching {
+    override fun warm(w: Int, h: Int, look: Boolean): String? = runCatching {
         val d = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
         val c = arrayOfNulls<android.opengl.EGLConfig>(1)
         val n = IntArray(1)
@@ -204,6 +211,12 @@ class Smooth : Motion {
         val from = System.nanoTime()
         val e = Engine.make(w, h)
         val why = if (e == 0L) Engine.why().toString(Charsets.UTF_8) else null
+        // (a driver can leave out a step without a word: then every new picture is only two laid over each other, with torn edges. So it is looked at, not believed)
+        if (e != 0L && look) Engine.look(e, h > w).toString(Charsets.UTF_8).let { l ->
+            looked = (when (l.firstOrNull()) { '1' -> "it moves: "; '0' -> "IT DOES NOT MOVE: "; else -> "not to be told: " }) + l.drop(1)
+            if (l.startsWith("0")) refused = "their driver loses the movement"
+            Log.i(TAG, looked)
+        }
         Engine.free(e, false)
         EGL14.eglMakeCurrent(d, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         EGL14.eglDestroySurface(d, s)

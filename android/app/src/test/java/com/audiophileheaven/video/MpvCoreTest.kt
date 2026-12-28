@@ -283,11 +283,13 @@ class MpvCoreTest {
         assertEquals(null, MpvCore.picture("""[{"type":"audio","id":1,"selected":true}]"""))
         assertEquals(true, MpvCore.picture("""[{"type":"video","id":1,"selected":true},{"type":"audio","id":1}]"""))
         assertEquals(false, MpvCore.picture("""[{"type":"video","id":1,"selected":false}]"""))
-        // (Dolby Vision's profile: of the picture that is shown, and also while it rests because the screen is off)
-        assertEquals(5, MpvCore.dolby("""[{"type":"video","id":1,"selected":true,"dolby-vision-profile":5,"dolby-vision-level":4},{"type":"audio","id":1}]"""))
-        assertEquals(5, MpvCore.dolby("""[{"type":"video","id":1,"selected":false,"dolby-vision-profile":5}]"""))
-        assertEquals("the one that is shown", 0, MpvCore.dolby("""[{"type":"video","id":1,"dolby-vision-profile":5},{"type":"video","id":2,"selected":true}]"""))
-        for (t in listOf("", "[]", """[{"type":"video","id":1,"selected":true}]""", """[{"type":"audio","id":1,"dolby-vision-profile":5}]""")) assertEquals(t, 0, MpvCore.dolby(t))
+        // (made for Dolby Vision alone: of the picture that is shown, and also while it rests because the screen is off)
+        assertEquals(5, MpvCore.dolby("""[{"type":"video","id":1,"selected":true,"dolby-vision-profile":5,"dolby-vision-level":4,"dolby-vision-alone":true},{"type":"audio","id":1}]"""))
+        assertEquals(5, MpvCore.dolby("""[{"type":"video","id":1,"selected":false,"dolby-vision-profile":5,"dolby-vision-alone":true}]"""))
+        assertEquals(10, MpvCore.dolby("""[{"type":"video","id":1,"selected":true,"dolby-vision-profile":10,"dolby-vision-alone":true}]"""))
+        assertEquals("the one that is shown", 0, MpvCore.dolby("""[{"type":"video","id":1,"dolby-vision-profile":5,"dolby-vision-alone":true},{"type":"video","id":2,"selected":true}]"""))
+        assertEquals("with an ordinary picture", 0, MpvCore.dolby("""[{"type":"video","id":1,"selected":true,"dolby-vision-profile":8,"dolby-vision-alone":false}]"""))
+        for (t in listOf("", "[]", """[{"type":"video","id":1,"selected":true}]""", """[{"type":"audio","id":1,"dolby-vision-profile":5,"dolby-vision-alone":true}]""")) assertEquals(t, 0, MpvCore.dolby(t))
     }
 
     /** Steps go their way also when the last one landed beyond the next one's goal. */
