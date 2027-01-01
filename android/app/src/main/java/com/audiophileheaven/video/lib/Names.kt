@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.lib
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.t
+import com.audiophileheaven.video.core.tn
+import com.audiophileheaven.video.core.dec
+import com.audiophileheaven.video.core.Lang
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.log10
@@ -87,15 +92,15 @@ object Names {
     /** The clock spoken, for screen readers: "4 minutes 36 seconds". */
     fun spoken(ms: Long): String {
         val s = ms.coerceAtLeast(0) / 1000
-        return listOf(s / 3600 to "hour", s / 60 % 60 to "minute", s % 60 to "second")
-            .filter { it.first > 0 }.joinToString(" ") { (n, w) -> "$n $w${if (n == 1L) "" else "s"}" }.ifEmpty { "0 seconds" }
+        return listOf(s / 3600 to R.plurals.hours, s / 60 % 60 to R.plurals.minutes, s % 60 to R.plurals.seconds)
+            .filter { it.first > 0 }.map { (n, w) -> tn(w, n.toInt()) }.reduceOrNull { a, b -> t(R.string.time_join, a, b) } ?: tn(R.plurals.seconds, 0)
     }
 
     fun size(bytes: Long): String = when {
         bytes <= 0 -> ""
-        bytes >= 1_000_000_000 -> String.format(Locale.ROOT, "%.1f GB", bytes / 1e9)
-        bytes >= 1_000_000 -> String.format(Locale.ROOT, "%.0f MB", bytes / 1e6)
-        else -> String.format(Locale.ROOT, "%.0f kB", maxOf(1.0, bytes / 1e3))
+        bytes >= 1_000_000_000 -> t(R.string.size_gb, dec(bytes / 1e9, 1))
+        bytes >= 1_000_000 -> t(R.string.size_mb, dec(bytes / 1e6, 0))
+        else -> t(R.string.size_kb, dec(maxOf(1.0, bytes / 1e3), 0))
     }
 
     /** The picture's size as people say it, by its shorter side, wide films by their width: "4K", "1080p". */
@@ -113,7 +118,7 @@ object Names {
         }
     }
 
-    fun fps(f: Float): String = String.format(Locale.ROOT, "%.3f", f).trimEnd('0').trimEnd('.')
+    fun fps(f: Float): String = dec(f.toDouble(), 3).trimEnd('0').trimEnd('.', ',')
 
     fun codec(mimeOrName: String): String = when (val c = mimeOrName.lowercase(Locale.ROOT).substringAfter('/')) {
         "avc", "h264" -> "H.264"
@@ -156,11 +161,14 @@ object Names {
         else -> if (c.startsWith("pcm")) "PCM" else c.uppercase(Locale.ROOT)
     }
 
+    /** The language of a track in the language the app speaks: "Japanisch". */
+    fun languageShown(a: com.audiophileheaven.video.core.Track): String = if (a.code.isEmpty()) a.lang else language(a.code, Lang.locale)
+
     /** A language code in English: "eng" is "English"; an unknown code stays as it is; none is "". */
-    fun language(code: String?): String {
+    fun language(code: String?, shown: Locale = Locale.ENGLISH): String {
         val c = code?.trim()?.lowercase(Locale.ROOT).orEmpty()
         if (c.isEmpty() || c == "und" || c == "mul" || c == "zxx") return ""
-        val name = Locale.forLanguageTag(OLD[c] ?: c).getDisplayLanguage(Locale.ENGLISH)
+        val name = Locale.forLanguageTag(OLD[c] ?: c).getDisplayLanguage(shown)
         return if (name.isEmpty()) sentence(c) else sentence(name)
     }
 
@@ -190,10 +198,11 @@ object Delay {
     fun short(ms: Int): String {
         val sign = if (ms > 0) "+" else if (ms < 0) "−" else ""
         val a = abs(ms)
-        return if (a >= 1000) sign + String.format(Locale.ROOT, "%.2f", a / 1000.0).trimEnd('0').trimEnd('.') + " s" else "$sign$a ms"
+        return if (a >= 1000) sign + dec(a / 1000.0, 2).trimEnd('0').trimEnd('.', ',').let { t(R.string.seconds_short, it) } else "$sign$a ms"
     }
 
-    fun words(ms: Int) = "${short(abs(ms)).trimStart('+')} ${if (ms < 0) "earlier" else "later"}"
+    /** The same without its sign: "150 ms". */
+    fun size(ms: Int) = short(abs(ms)).trimStart('+')
 
     fun step(from: Int, by: Int, max: Int) = (Math.round((from + by) / 5f) * 5).coerceIn(-max, max)
 }

@@ -11,6 +11,8 @@ import org.junit.Test
 
 /** A track chosen in one episode, looked for in the next; and the names and sizes of saved pictures. */
 class HabitTest {
+    @org.junit.Before fun speak() = Files.speakEnglish()
+
     private fun t(id: Int, lang: String = "", title: String = "", playable: Boolean = true) = Track(id, TrackKind.AUDIO, "AAC", lang, title, playable = playable)
     private fun again(chosen: Int, first: List<Track>, next: List<Track>) = Habit.read(Habit.of(first[chosen], first).write())!!.pick(next)?.id
 

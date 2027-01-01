@@ -6,7 +6,7 @@ An audiophile video player for Android, made for the films and music videos on y
 
 *Picture: Dance Gavin Dance, "Need Money" (Tree City Sessions), official video.*
 
-**This is the source of version 0.6.2, a test version,** for Android 10 and newer. [What does not work yet](#what-does-not-work-yet) is written down below; please tell us what else you find.
+**This is the source of version 0.7.0, a test version,** for Android 10 and newer. [What does not work yet](#what-does-not-work-yet) is written down below; please tell us what else you find.
 
 ## What It Does
 
@@ -16,6 +16,7 @@ An audiophile video player for Android, made for the films and music videos on y
 - **Subtitles with their own look:** SRT, ASS, SSA and VTT, inside the film or as files beside it, with size, style and delay to choose.
 - **Clarity, if you like:** smoother skies and dark walls, or more detail, drawn by two small networks that run on the phone itself.
 - **A USB DAC driver of its own:** the film's sound goes to the DAC without Android's mixer in between, with a volume calculated with 64 bits. Off until you switch it on.
+- **Speaks eleven languages:** English, German, French, Spanish, Italian, Portuguese of Brazil, Romanian, Japanese, Korean, and Chinese in simplified and in traditional letters. It follows your phone's language; Settings, Language chooses another, also while a film plays. It never asks where you are.
 - And what you expect: a library by folders, search, chapters, speed, repeating a part, a sleep timer, a small window over other apps, sound with the screen off, and gestures. All of it also works without gestures, and with a keyboard or a mouse.
 
 <p>
@@ -38,7 +39,7 @@ For a computer there is the [Audiophile Heaven Video Player](https://github.com/
 - **Smooth motion** needs OpenGL ES 3.1; a phone without it does not offer it, nor one whose graphics make nothing of it (the app looks). Where something comes out from behind something else, edges can still look unclean for a moment.
 - **The first time with a USB DAC:** headphones on the table, please, not on the head. DACs differ, and our driver begins quietly on purpose.
 - DVD and Blu-ray menus, and addresses on the internet. It is made for files.
-- The words in the app are English only.
+- **Words that sound odd in your language:** please tell us how you would say it. The page of numbers and the licences themselves stay English, and so does this page.
 
 ## Something Is Wrong?
 
@@ -63,7 +64,7 @@ Then say where Android's tools and the JDK are, and build:
     export AHV_FETCH=1
     ./build.sh
 
-`AHV_FETCH=1` lets it download the sources of mpv, FFmpeg and nine other libraries from their own projects; each is checked against `native/SHA256SUMS`. If you would rather have them from us, all in one file: unpack `heaven-video-0.6.2-sources.tar`, which lies beside this version's release, put its folder `native/dl` into `native` here, and leave `AHV_FETCH` out.
+`AHV_FETCH=1` lets it download the sources of mpv, FFmpeg and nine other libraries from their own projects; each is checked against `native/SHA256SUMS`. If you would rather have them from us, all in one file: unpack `heaven-video-0.7.0-sources.tar`, which lies beside this version's release, put its folder `native/dl` into `native` here, and leave `AHV_FETCH` out.
 
 The app is then in `android/app/build/outputs/apk/release`. Android installs it once it is aligned and signed with a key of your own (both tools are in `$ANDROID_HOME/build-tools/36.1.0`):
 

@@ -22,6 +22,8 @@ import org.junit.Test
 
 /** What is done with a file: the desktop's rule, word for word the same answers (its comb.rs, "what_is_done_with_it"). */
 class CombsTest {
+    @org.junit.Before fun speak() = Files.speakEnglish()
+
     private val film = Part(0.0, FILM, true, true)
     private val tv = Part(8.0, TELEVISION, false)
     private val both = Found(listOf(film, tv), 30000.0 / 1001, "yuv420p", true)
@@ -59,8 +61,8 @@ class CombsTest {
         assertEquals(0.8f, p.pictures(film))
         assertEquals(2f, p.pictures(tv))
         assertEquals(1f, p.copy(light = true).pictures(tv))
-        assertEquals("film, 30 frames shown as 24 pictures", p.words(film))
-        assertEquals("television, 30 frames shown as 60 pictures", p.words(tv))
+        assertEquals("film, 30 frames shown as 24 pictures", "${p.words(film)}")
+        assertEquals("television, 30 frames shown as 60 pictures", "${p.words(tv)}")
         fun line(c: Deinterlacing, f: Found?, looking: Boolean = false, light: Boolean = false, at: Double = 0.0, usual: Boolean = false) =
             Combs.line(Combs.Now(c, plan(c, f = f, fps = 25f, lines = 1080, light = light), looking, f, usual), at).also { assertTrue("room is kept for: $it", Combs.notes.any { n -> n.length >= it.length }) }
         val whole = Found(listOf(Part(0.0, WHOLE)), 25.0, "yuv420p")
@@ -79,7 +81,7 @@ class CombsTest {
         assertEquals("Off: shown as the file has it.", line(Deinterlacing.OFF, whole))
         assertEquals("Off, though this video has comb lines. Automatic takes them out.", line(Deinterlacing.OFF, both))
         assertEquals("Off for all videos, in Settings. A choice here is for this one.", line(Deinterlacing.OFF, null, usual = true))
-        assertEquals("50 pictures a second are too much for this phone: now 25", Combs.tooMuch(plan(Deinterlacing.TELEVISION, fps = 25f)!!, Part(0.0, TELEVISION)))
+        assertEquals("50 pictures a second are too much for this phone: now 25", "${Combs.tooMuch(plan(Deinterlacing.TELEVISION, fps = 25f)!!, Part(0.0, TELEVISION))}")
     }
 
     @Test fun whatIsKeptReadsBack() {

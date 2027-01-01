@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.play
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.t
+import com.audiophileheaven.video.core.Said
 import android.app.Application
 import android.content.ContentValues
 import android.graphics.Bitmap
@@ -20,11 +23,11 @@ class Keep(private val app: Application, private val player: Player, private val
 
     fun picture() {
         val s = player.core.state.value
-        val v = s.video ?: return player.say("There is no picture to save")
-        val c = player.compositor.value ?: return player.say("This phone's graphics cannot hand the picture over")
+        val v = s.video ?: return player.say(Said(R.string.say_picture_none))
+        val c = player.compositor.value ?: return player.say(Said(R.string.say_picture_graphics))
         if (busy || s.phase != Phase.READY && s.phase != Phase.ENDED) return
         busy = true
-        val title = player.playing.value.item?.title ?: "Video"
+        val title = player.playing.value.item?.title.orEmpty()
         val at = player.core.positionMs()
         val (w, h) = size(v.width, v.height, v.aspect)
         c.shoot(w, h) { b ->
@@ -32,7 +35,7 @@ class Keep(private val app: Application, private val player: Player, private val
                 val ok = b != null && withContext(Dispatchers.IO) { runCatching { write(b, name(title, at)) }.onFailure { Log.w("ahv-keep", "not saved: ${it.message}") }.isSuccess }
                 b?.recycle()
                 busy = false
-                player.say(if (ok) "Picture saved in $SHOWN" else "The picture could not be saved")
+                player.say(if (ok) Said(R.string.say_picture_saved, SHOWN) else Said(R.string.say_picture_failed))
             }
         }
     }
@@ -57,7 +60,7 @@ class Keep(private val app: Application, private val player: Player, private val
     companion object {
         // (until 0.2.1 "Heaven Video": what was saved there stays there)
         private const val FOLDER = "Video Heaven"
-        const val SHOWN = "Pictures, $FOLDER"
+        val SHOWN = Said(R.string.pictures_folder, FOLDER)
 
         /** As it is seen: turned, and with square pixels (the shorter way is made longer, never the longer one shorter). */
         fun size(width: Int, height: Int, aspect: Float): Pair<Int, Int> {
@@ -70,6 +73,6 @@ class Keep(private val app: Application, private val player: Player, private val
         }
 
         /** "Film 1.02.03.jpg": what no file system or gallery stumbles over. */
-        fun name(title: String, ms: Long) = title.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), " ").replace(Regex(" +"), " ").trim().take(80).trim().ifEmpty { "Video" } + " " + Names.time(ms).replace(':', '.') + ".png"
+        fun name(title: String, ms: Long) = title.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), " ").replace(Regex(" +"), " ").trim().take(80).trim().ifEmpty { t(R.string.video_unnamed) } + " " + Names.time(ms).replace(':', '.') + ".png"
     }
 }

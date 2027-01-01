@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.core.mpv
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.Said
 import android.view.Surface
 import com.audiophileheaven.video.core.AudioInfo
 import com.audiophileheaven.video.core.Chapter
@@ -212,11 +214,13 @@ class MpvCore(
         mpv.command(h, n, (listOf("loadfile", at.url, "replace") + if (own.isEmpty()) emptyList() else listOf("-1", own)).map { it.toByteArray() }.toTypedArray())
     }
 
-    private fun why(e: Exception) = when (e) {
-        is java.io.FileNotFoundException -> "This file is not there any more, or the app may not read it."
-        is SecurityException -> "The app may not read this file. Open it again from the app it came from."
-        else -> "This file could not be opened."
-    }
+    private fun why(e: Exception) = Said(
+        when (e) {
+            is java.io.FileNotFoundException -> R.string.error_gone
+            is SecurityException -> R.string.error_right
+            else -> R.string.error_open
+        }
+    )
 
     @Synchronized override fun stop() {
         loading = -1
@@ -352,7 +356,7 @@ class MpvCore(
         val l = if (look in clarities) look else Clarity.ORIGINAL
         if (l == this.look) return
         this.look = l
-        log("picture: ${l.word}")
+        log("picture: ${l.plain}")
         draw()
     }
 
@@ -360,7 +364,7 @@ class MpvCore(
     private fun refused(words: String) {
         val l = look
         if (l.level < 2 || easy || l !in clarities) return
-        log("${l.word} is not for these graphics: ${words.take(300)}")
+        log("${l.plain} is not for these graphics: ${words.take(300)}")
         clarities = clarities - l
         look = Clarity.ORIGINAL
         draw()
@@ -541,7 +545,7 @@ class MpvCore(
                     asked = false
                     entry = if (e.has) e.number else -1.0
                     answered = e.request
-                    if (e.error < 0) change { it.copy(phase = Phase.FAILED, waiting = false, error = "This file could not be opened.") }
+                    if (e.error < 0) change { it.copy(phase = Phase.FAILED, waiting = false, error = Said(R.string.error_open)) }
                 } else if (e.error < 0) {
                     log("asked for something mpv refused: ${say(e.error)}")
                     if (e.request == seekRequest) landed()
@@ -576,7 +580,7 @@ class MpvCore(
                 val nth = wantedSound(s.tracks.filter { it.kind == TrackKind.AUDIO })
                 if (nth != null && !nth.selected) selectSound(nth.id)
                 if (!pictureOn && _state.value.tracks.any { it.kind == TrackKind.AUDIO }) set("vid", "no")
-                change { it.copy(phase = Phase.READY, error = if (picture() == null) "There is no picture in this file." else "") }
+                change { it.copy(phase = Phase.READY, error = if (picture() == null) Said(R.string.error_no_picture) else null) }
             }
             Mpv.SEEK -> places++
             Mpv.PLAYBACK_RESTART -> if (mineNow) {
@@ -591,7 +595,7 @@ class MpvCore(
                     seen = true
                     show()
                     // (mpv goes on with the sound alone when it cannot decode the picture)
-                    if (pictureOn && picture() == false) change { it.copy(error = "This picture cannot be decoded here.") }
+                    if (pictureOn && picture() == false) change { it.copy(error = Said(R.string.error_picture_here)) }
                 } else if (fetch && word("hwdec-current").let { it != SURFACE && (it.isNotEmpty() || !pictureOn) }) {
                     fetch = false
                     video.decoder = word("hwdec-current").let { if (it == "no") "" else it }
@@ -607,11 +611,11 @@ class MpvCore(
             Mpv.END_FILE -> if (e.number == entry && e.reason == Mpv.ENDED_BY_ERROR) {
                 log("not played: ${say(e.error)}")
                 val text = when (e.error) {
-                    UNKNOWN_FORMAT -> "This is not a video, or a kind this player does not know."
-                    NOTHING_TO_PLAY -> "There is no picture or sound in this file that can be played."
-                    else -> "This file could not be opened."
+                    UNKNOWN_FORMAT -> R.string.error_kind
+                    NOTHING_TO_PLAY -> R.string.error_nothing
+                    else -> R.string.error_open
                 }
-                change { it.copy(phase = Phase.FAILED, waiting = false, seeking = false, error = text) }
+                change { it.copy(phase = Phase.FAILED, waiting = false, seeking = false, error = Said(text)) }
             } else if (e.number == entry) mine = false
             Mpv.PROPERTY -> {
                 val name = WATCHED.getOrNull((e.request - 1).toInt())?.first ?: return
@@ -767,7 +771,7 @@ class MpvCore(
         val plan = plan()?.takeIf { it.works && !fetch && asked }
         // (some files count their fields: twice as many as there are frames)
         val fps = if (plan != null && plan.fps > 0) plan.fps else v.fps
-        val note = if (plan != null) plan.words(woven) else if (v.fields) "comb lines removed" else ""
+        val note = if (plan != null) plan.words(woven) else if (v.fields) Said(R.string.note_removed) else null
         val pictures = if (plan != null) plan.pictures(woven) else if (v.fields) 2f else 1f
         // (asked for in the very moment the state changes: the picture's thread says it too, in [paint])
         change { it.copy(video = VideoInfo(v.codec, v.w, v.h, kotlin.math.round(a * 1e5).toFloat() / 1e5f, fps.toFloat(), hdr, v.decoder.ifEmpty { "software" }, v.decoder.isNotEmpty(), note, pictures = pictures, dolby = v.dolby, wrongColours = numbered < 0)) }
@@ -785,7 +789,7 @@ class MpvCore(
         video.dolby = dolby(t)
         val list = tracks(t)
         val sounds = list.filter { it.kind == TrackKind.AUDIO }
-        change { it.copy(tracks = list, soundNote = if (sounds.isNotEmpty() && sounds.none { s -> s.playable }) "The sound in this file cannot be played." else "") }
+        change { it.copy(tracks = list, soundNote = if (sounds.isNotEmpty() && sounds.none { s -> s.playable }) Said(R.string.error_sound) else null) }
         look(list.firstOrNull { it.kind == TrackKind.SUBTITLE && it.selected })
     }
 
@@ -922,10 +926,10 @@ class MpvCore(
             val id = (m["id"] as? Double)?.toInt() ?: return@mapNotNull null
             val title = m["title"] as? String ?: ""
             // (added with their file's name as their title)
-            val beside = if (m["external"] == true) title.ifEmpty { "Subtitles" } else null
+            val beside = if (m["external"] == true) title else null
             Track(
                 if (kind == TrackKind.SUBTITLE) SUBS + id else id, kind, codec(m["codec"] as? String ?: ""), Names.language(m["lang"] as? String), if (beside != null) beside else title,
-                selected = m["selected"] == true, file = beside, default = m["default"] == true, forced = m["forced"] == true,
+                selected = m["selected"] == true, file = beside, default = m["default"] == true, forced = m["forced"] == true, code = m["lang"] as? String ?: "",
             )
         }
 

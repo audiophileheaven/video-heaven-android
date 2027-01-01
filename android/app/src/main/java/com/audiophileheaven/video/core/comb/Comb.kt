@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.core.comb
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.Said
 import java.util.Locale
 
 /**
@@ -47,12 +49,12 @@ data class Plan(val parts: List<Part>, val fps: Double = 0.0, val format: String
     }
 
     /** What is done to that part, in a few words. */
-    fun words(p: Part): String {
+    fun words(p: Part): Said? {
         val f = Math.round(fps)
         return when (p.weave) {
-            Weave.WHOLE -> ""
-            Weave.TELEVISION -> "television" + if (light) ", each frame shown once" else if (f > 0) ", $f frames shown as ${f * 2} pictures" else ""
-            Weave.FILM -> "film" + if (light) ", each frame shown once" else if (!p.beat) ", its halves put together again" else if (f > 0) ", $f frames shown as ${Math.round(fps * 0.8)} pictures" else ""
+            Weave.WHOLE -> null
+            Weave.TELEVISION -> if (light) Said(R.string.note_television_once) else if (f > 0) Said(R.string.comb_does_television, f, f * 2) else Said(R.string.note_television)
+            Weave.FILM -> if (light) Said(R.string.note_film_once) else if (!p.beat) Said(R.string.comb_does_film_halves) else if (f > 0) Said(R.string.comb_does_film, f, Math.round(fps * 0.8)) else Said(R.string.note_film)
         }
     }
 

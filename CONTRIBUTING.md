@@ -2,6 +2,10 @@
 
 Thank you for looking. The most useful thing right now is to hear how the app behaves on your phone: smooth motion above all, an old television recording, or an HDR film. An [issue](https://github.com/audiophileheaven/video-heaven-android/issues/new/choose) with that is a contribution.
 
+## Better Words In Your Language
+
+The app's words lie in `android/app/src/main/res/values…/strings.xml`, one file for each language; above each text in the English file (`values`) stands a note that says what it is and where. If something sounds odd, an [issue](https://github.com/audiophileheaven/video-heaven-android/issues/new/choose) with the sentence and how you would say it is all we need. Whoever wants to do more: `tools/texts.py` prints the texts with their notes and checks a changed file. Texts whose note begins with [loudness] deserve special care: a wrong word there could make somebody turn the sound up.
+
 ## Changes To The Code
 
 1. For anything larger than a small fix, open an issue first, so that no work is wasted.

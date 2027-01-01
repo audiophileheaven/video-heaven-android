@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.core.droid
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.Said
 import android.content.Context
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -89,13 +91,15 @@ class DroidCore(private val context: Context) : VideoCore {
         }
     }
 
-    private fun why(e: Exception): String = when (e) {
-        is java.io.FileNotFoundException -> "This file is not there any more, or the app may not read it."
-        is SecurityException -> "The app may not read this file. Open it again from the app it came from."
-        is NoTracks -> "There is no picture or sound in this file that this phone can read."
-        is IOException -> "This phone cannot read this kind of file."
-        else -> "This file could not be opened."
-    }
+    private fun why(e: Exception) = Said(
+        when (e) {
+            is java.io.FileNotFoundException -> R.string.error_gone
+            is SecurityException -> R.string.error_right
+            is NoTracks -> R.string.error_nothing_phone
+            is IOException -> R.string.error_kind_phone
+            else -> R.string.error_open
+        }
+    )
 
     private class NoTracks : IOException()
 
@@ -155,7 +159,7 @@ class DroidCore(private val context: Context) : VideoCore {
     /** What the pictures say of a file counts more than its own header. (Here the drawing takes the lines out, one picture for each frame: `gl/Compositor.kt`.) */
     private fun combed(v: VideoInfo): VideoInfo {
         val plan = comb?.takeIf { it.first == _state.value.key }?.second ?: return v
-        return if (plan.works) v.copy(combed = true, note = v.note.ifEmpty { Fields.SOFTENED }) else v.copy(combed = false, note = v.note.takeIf { it != Fields.SOFTENED }.orEmpty())
+        return if (plan.works) v.copy(combed = true, note = v.note ?: Fields.SOFTENED) else v.copy(combed = false, note = v.note.takeIf { it != Fields.SOFTENED })
     }
 
     override fun setComb(key: String, plan: Plan?) {
@@ -256,7 +260,7 @@ class DroidCore(private val context: Context) : VideoCore {
                 it.copy(
                     phase = Phase.READY, durationMs = duration / 1000, title = mkv?.title?.ifEmpty { null } ?: mp4?.title.orEmpty(),
                     chapters = (mkv?.chapters ?: mp4?.chapters ?: emptyList()).filter { c -> c.startMs < duration / 1000 || duration == 0L }.takeIf { c -> c.size > 1 } ?: emptyList(),
-                    video = videoFormat?.let { f -> combed(PictureLoop.describe(f, null, null, 0f, "")) },
+                    video = videoFormat?.let { f -> combed(PictureLoop.describe(f, null, null, 0f, null)) },
                     soundNote = noSoundNote(first, mp4?.sounds ?: 0),
                 )
             }
@@ -270,11 +274,11 @@ class DroidCore(private val context: Context) : VideoCore {
             if (v < 0) settle()
         }
 
-        private fun noSoundNote(chosen: Track?, inFile: Int): String {
-            if (chosen != null) return ""
+        private fun noSoundNote(chosen: Track?, inFile: Int): Said? {
+            if (chosen != null) return null
             // (Android leaves out of its list what it cannot even name)
-            if (soundTracks.isEmpty()) return if (inFile > 0) "This phone cannot read the sound in this file. The film plays without it." else ""
-            return "This phone has no decoder for ${soundTracks.map { it.first.codec }.distinct().joinToString(" or ")}. The film plays without sound."
+            if (soundTracks.isEmpty()) return if (inFile > 0) Said(R.string.error_sound_unread) else null
+            return Said(R.string.error_sound_decoder, soundTracks.map { it.first.codec }.distinct().map<String, Any> { it }.reduce { a, b -> Said(R.string.list_or, a, b) })
         }
 
         private fun fillSoundTracks(formats: List<MediaFormat>, mkv: Mkv?) {
@@ -286,7 +290,7 @@ class DroidCore(private val context: Context) : VideoCore {
                     soundTracks.add(
                         Track(
                             f.index, TrackKind.AUDIO, Names.codec(mime), Names.language(f.value.text(MediaFormat.KEY_LANGUAGE)),
-                            default = n == 0, playable = Decoders.canPlay(f.value),
+                            default = n == 0, playable = Decoders.canPlay(f.value), code = f.value.text(MediaFormat.KEY_LANGUAGE).orEmpty(),
                         ) to f.value
                     )
                 }
@@ -301,7 +305,7 @@ class DroidCore(private val context: Context) : VideoCore {
                 soundTracks.add(
                     Track(
                         f?.index ?: (1000 + n), TrackKind.AUDIO, codec, Names.language(e.lang), e.name, default = e.default && named.count { it.default } == 1 || n == 0 && named.count { it.default } != 1,
-                        playable = f != null && Decoders.canPlay(f.value),
+                        playable = f != null && Decoders.canPlay(f.value), code = e.lang,
                     ) to f?.value
                 )
             }
@@ -452,7 +456,7 @@ class DroidCore(private val context: Context) : VideoCore {
         override fun audioInfo(info: AudioInfo) = publish { it.copy(audio = info) }
         override fun frames(shown: Long, dropped: Long) = publish { it.copy(shown = shown, dropped = dropped) }
 
-        override fun pictureFailed(words: String) {
+        override fun pictureFailed(words: Said) {
             ctl.post {
                 if (closed) return@post
                 // (its thread is over: from here on this file is sound only, seeks included)
@@ -468,7 +472,7 @@ class DroidCore(private val context: Context) : VideoCore {
             }
         }
 
-        override fun soundFailed(words: String) {
+        override fun soundFailed(words: Said) {
             ctl.post {
                 if (closed) return@post
                 val at = clock.now()
@@ -524,14 +528,14 @@ class DroidCore(private val context: Context) : VideoCore {
                             e.codec == "S_VOBSUB" -> "DVD"
                             else -> e.codec.substringAfter('_')
                         }
-                        items.add(Item(Track(3000 + n, TrackKind.SUBTITLE, codec, Names.language(e.lang), e.name, default = e.default, forced = e.forced, playable = e.isText), entry = e))
+                        items.add(Item(Track(3000 + n, TrackKind.SUBTITLE, codec, Names.language(e.lang), e.name, default = e.default, forced = e.forced, playable = e.isText, code = e.lang), entry = e))
                     }
                     return
                 }
                 for ((i, f) in formats.withIndex()) {
                     val mime = f.getString(MediaFormat.KEY_MIME).orEmpty()
                     if (!mime.startsWith("text/") && mime != "application/x-subrip") continue
-                    items.add(Item(Track(3000 + i, TrackKind.SUBTITLE, Names.codec(mime), Names.language(f.text(MediaFormat.KEY_LANGUAGE)), playable = true), index = i))
+                    items.add(Item(Track(3000 + i, TrackKind.SUBTITLE, Names.codec(mime), Names.language(f.text(MediaFormat.KEY_LANGUAGE)), playable = true, code = f.text(MediaFormat.KEY_LANGUAGE).orEmpty()), index = i))
                 }
             }
 

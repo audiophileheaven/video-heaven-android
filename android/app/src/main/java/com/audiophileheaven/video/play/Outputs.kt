@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.play
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.Said
 import android.content.Context
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -13,12 +15,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** Where the sound goes now. Android chooses; the sound's delay is remembered for each (a Bluetooth headset is late by its own amount). */
-data class Output(val key: String, val name: String, val wireless: Boolean = false)
+data class Output(val key: String, /** The device's own name, or a [Said] of ours. */ val called: Any, val wireless: Boolean = false) {
+    val name get() = called.toString()
+}
 
 class Outputs(context: Context) {
     private val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     /** Our own USB driver has this DAC. */
-    var own: String? = null
+    var own: Output? = null
         set(v) {
             field = v
             again()
@@ -47,20 +51,20 @@ class Outputs(context: Context) {
     fun usb() = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { kind(it.type) == 1 }
 
     private fun read(): Output {
-        own?.let { return Output("own:$it", it) }
+        own?.let { return it }
         pretend?.let { return it }
         val all = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
         // Android's own answer where it gives one; before that, the usual order of preference
         val asked = if (Build.VERSION.SDK_INT >= 33) runCatching { am.getAudioDevicesForAttributes(SoundLoop.ATTRIBUTES).firstOrNull() }.getOrNull() else null
-        val d = asked ?: all.minByOrNull { rank(it.type) } ?: return Output("phone", "This phone")
+        val d = asked ?: all.minByOrNull { rank(it.type) } ?: return Output("phone", Said(R.string.output_phone))
         val name = d.productName?.toString().orEmpty()
         return when (kind(d.type)) {
             0 -> Output("bt:$name", name.ifEmpty { "Bluetooth" }, wireless = true)
             1 -> Output("usb:$name", name.removePrefix("USB-Audio - ").ifEmpty { "USB" })
-            2 -> Output("wired", "Wired headphones")
-            3 -> Output("tv:$name", "TV or receiver")
-            4 -> Output("other:${d.type}", "Another output")
-            else -> Output("phone", "Phone speaker")
+            2 -> Output("wired", Said(R.string.output_wired))
+            3 -> Output("tv:$name", Said(R.string.output_tv))
+            4 -> Output("other:${d.type}", Said(R.string.output_other))
+            else -> Output("phone", Said(R.string.output_speaker))
         }
     }
 

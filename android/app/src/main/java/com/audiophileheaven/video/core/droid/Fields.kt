@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.core.droid
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.Said
+
 /**
  * Is a film made of fields, as television recordings are? Android's decoders hand such pictures over with their comb lines and
  * say nothing about it; the stream's own first header does (H.264's sequence parameters, MPEG-2's sequence extension).
  */
 object Fields {
     /** Said of a picture whose lines the drawing takes out. */
-    const val SOFTENED = "comb lines softened"
+    val SOFTENED = Said(R.string.note_softened)
 
     fun of(mime: String, header: ByteArray): Boolean = runCatching {
         when (mime) {

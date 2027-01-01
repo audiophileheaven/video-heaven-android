@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.ui
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.t
+import com.audiophileheaven.video.core.listed
 import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -113,7 +116,8 @@ fun Modifier.press(
     val long by rememberUpdatedState(onLong)
     val deep = if (LocalReducedMotion.current) 0.006f else 0.03f
     val v by animateFloatAsState(if (down) 1f else 0f, Motion.spring(if (down || dropped) Motion.PRESS else Motion.RELEASE), label = "press")
-    return this
+    val seen = Seen.mark()?.also { it.text = label.orEmpty(); it.said = true }
+    return with(Seen) { this@press.seen(seen) }
         .graphicsLayer { val s = 1f - deep * v; scaleX = s; scaleY = s }
         .drawWithContent {
             drawContent()
@@ -259,7 +263,7 @@ fun BarButton(
         modifier.size(size)
             .press(
                 label, enabled, if (toggle != null) Role.Switch else Role.Button, plate = false,
-                said = { if (toggle != null) stateDescription = if (toggle) "On" else "Off" else if (open) stateDescription = "Open" }, onClick = onClick,
+                said = { if (toggle != null) stateDescription = t(if (toggle) R.string.on else R.string.off) else if (open) stateDescription = t(R.string.opened) }, onClick = onClick,
             )
             .drawBehind { drawCircle(plate) },
         contentAlignment = Alignment.Center,
@@ -277,7 +281,7 @@ fun BarButton(
 fun PlayButton(playing: Boolean, size: Dp, glyph: Dp, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val p by animateFloatAsState(if (playing) 1f else 0f, Motion.spring(Motion.TAP), label = "play")
     Box(
-        modifier.size(size).press(if (playing) "Pause" else "Play", plate = false, onClick = onClick).drawBehind { drawCircle(Color(0xEBF2F3F5)) },
+        modifier.size(size).press(t(if (playing) R.string.pause else R.string.play), plate = false, onClick = onClick).drawBehind { drawCircle(Color(0xEBF2F3F5)) },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(size)) {
@@ -298,7 +302,7 @@ fun Segments(words: List<String>, on: Int, modifier: Modifier = Modifier, what: 
                 val ink by animateColorAsState(if (i == on) Tok.text else Tok.soft, tween(Motion.GLIDE_MS, easing = Motion.glide), label = "ink")
                 val ring by animateColorAsState(if (i == chosen && i != on) Tok.muted else Tok.muted.copy(alpha = 0f), tween(Motion.GLIDE_MS, easing = Motion.glide), label = "ring")
                 Box(
-                    Modifier.clip(RoundedCornerShape(8.dp)).background(plate).border(1.dp, ring, RoundedCornerShape(8.dp)).press(if (what.isEmpty()) w else "$what: $w", role = Role.RadioButton, said = { selected = i == chosen }) { onPick(i) }.defaultMinSize(44.dp, 42.dp).padding(horizontal = beside),
+                    Modifier.clip(RoundedCornerShape(8.dp)).background(plate).border(1.dp, ring, RoundedCornerShape(8.dp)).press(if (what.isEmpty()) w else t(R.string.choice, what, w), role = Role.RadioButton, said = { selected = i == chosen }) { onPick(i) }.defaultMinSize(44.dp, 42.dp).padding(horizontal = beside),
                     contentAlignment = Alignment.Center,
                 ) { Txt(w, Type.choice, ink, maxLines = 1) }
             }
@@ -306,17 +310,17 @@ fun Segments(words: List<String>, on: Int, modifier: Modifier = Modifier, what: 
     }
 }
 
-/** The desktop's delay control: − | value | +; a touch on the value goes back to 0. */
+/** The desktop's delay control: − | value | +; a touch on the value goes back to 0. [less], [more]: texts that say what the two keys do to [what]. */
 @Composable
-fun Stepper(value: String, zero: Boolean, what: String, onMinus: () -> Unit, onPlus: () -> Unit, less: String = "earlier", more: String = "later", onZero: (() -> Unit)?) {
+fun Stepper(value: String, zero: Boolean, what: String, onMinus: () -> Unit, onPlus: () -> Unit, less: Int = R.string.delay_earlier, more: Int = R.string.delay_later, onZero: (() -> Unit)?) {
     Row(Modifier.clip(RoundedCornerShape(10.dp)).background(Tok.quiet).padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp, 42.dp).clip(RoundedCornerShape(8.dp)).press("$what $less") { onMinus() }, contentAlignment = Alignment.Center) { Txt("−", Type.row, Tok.soft) }
+        Box(Modifier.size(48.dp, 42.dp).clip(RoundedCornerShape(8.dp)).press(t(less, what)) { onMinus() }, contentAlignment = Alignment.Center) { Txt("−", Type.row, Tok.soft) }
         Box(
-            Modifier.clip(RoundedCornerShape(8.dp)).background(Tok.sel).then(if (onZero == null) Modifier.semantics { contentDescription = "$what: $value" } else Modifier.press(if (zero) "$what: $value" else "$what: $value. Back to zero") { onZero() })
+            Modifier.clip(RoundedCornerShape(8.dp)).background(Tok.sel).then(if (onZero == null) Modifier.semantics { contentDescription = t(R.string.delay_value, what, value) } else Modifier.press(t(if (zero) R.string.delay_value else R.string.delay_value_zero, what, value)) { onZero() })
                 .defaultMinSize(92.dp, 42.dp).padding(horizontal = 8.dp),
             contentAlignment = Alignment.Center,
         ) { Txt(value, Type.choice, Tok.text, maxLines = 1) }
-        Box(Modifier.size(48.dp, 42.dp).clip(RoundedCornerShape(8.dp)).press("$what $more") { onPlus() }, contentAlignment = Alignment.Center) { Txt("+", Type.row, Tok.soft) }
+        Box(Modifier.size(48.dp, 42.dp).clip(RoundedCornerShape(8.dp)).press(t(more, what)) { onPlus() }, contentAlignment = Alignment.Center) { Txt("+", Type.row, Tok.soft) }
     }
 }
 
@@ -345,8 +349,8 @@ fun PanelRow(
             .then(
                 if (fact || !enabled) Modifier.semantics(mergeDescendants = true) { if (!enabled) disabled() }
                 else Modifier.press(
-                    listOf(title, hint, trailing).filter { it.isNotEmpty() }.joinToString(", "), role = if (switch != null) Role.Switch else Role.Button,
-                    said = { if (switch != null) stateDescription = if (switch) "On" else "Off" else if (on) selected = true }, onClick = onClick,
+                    listed(listOf(title, hint, trailing).filter { it.isNotEmpty() }), role = if (switch != null) Role.Switch else Role.Button,
+                    said = { if (switch != null) stateDescription = t(if (switch) R.string.on else R.string.off) else if (on) selected = true }, onClick = onClick,
                 )
             )
             .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 7.dp),
@@ -358,7 +362,8 @@ fun PanelRow(
         }
         Column(Modifier.weight(1f)) {
             Txt(title, Type.row, ink, maxLines = 3)
-            if (hint.isNotEmpty()) Txt(hint, Type.hint, Tok.muted, Modifier.padding(top = 1.dp), maxLines = 3)
+            // (never cut: a sentence of ours that ends in the middle says nothing, and other languages need more room than English)
+            if (hint.isNotEmpty()) Txt(hint, Type.hint, Tok.muted, Modifier.padding(top = 1.dp))
         }
         if (trailing.isNotEmpty()) Txt(trailing, Type.choice, Tok.muted, Modifier.padding(start = 12.dp), maxLines = 1)
         if (switch != null) Box(Modifier.padding(start = 12.dp)) { Switch(switch) }

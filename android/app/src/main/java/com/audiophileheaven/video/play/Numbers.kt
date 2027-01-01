@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.play
 
+import com.audiophileheaven.video.core.Lang
 import android.app.Application
 import android.app.ActivityManager
 import android.content.Context
@@ -141,8 +142,11 @@ class Numbers(private val app: Application, private val player: Player, scope: C
         counted = counts
         val v = s.video ?: return now
         val r = row(s.key, core.name, now.look, now.motion)
+        // (this page is read by us: its numbers and words are English, whatever the app speaks)
+        Lang.inEnglish {
         r.film = "${v.codec} ${v.width}×${v.height}, ${Names.fps(v.fps)} fps" + if (v.dolby > 0) ", Dolby Vision ${v.dolby}${if (v.wrongColours) ", colours wrong" else ""}" else when (v.hdr) { Hdr.NONE -> ""; Hdr.PQ -> ", HDR10"; Hdr.HLG -> ", HLG" }
-        r.decoder = (if (v.hardware) "phone's chip" else "software") + " (${v.decoder}${if (v.note.isEmpty()) "" else ", " + v.note})"
+        r.decoder = (if (v.hardware) "phone's chip" else "software") + " (${v.decoder}${if (v.note == null) "" else ", " + v.note})"
+        }
         // (0.3.1: 4K films were too red where Android guessed their colours. This line shows it)
         r.colours = if (v.hardware && core is MpvCore) core.colours else ""
         r.fps = v.rate
@@ -229,7 +233,7 @@ class Numbers(private val app: Application, private val player: Player, scope: C
     @Volatile private var lately = ""
 
     /** What smooth motion did by itself, and what stood behind it: for a phone nobody here has in the hand. The last [LOG] of them, also from before a restart. */
-    @Synchronized fun motion(what: String, l: Verdict.Look?) {
+    @Synchronized fun motion(what: String, l: Verdict.Look?): Unit = Lang.inEnglish {
         fun f(v: Double) = "%.1f".format(Locale.ROOT, v)
         val s = player.core.state.value
         val at = SimpleDateFormat("d MMM HH:mm:ss", Locale.ENGLISH).format(Date())
@@ -241,6 +245,7 @@ class Numbers(private val app: Application, private val player: Player, scope: C
         while (log.size > LOG) log.removeFirst()
         val all = log.joinToString("\n")
         writer.launch { runCatching { steps0.writeText(all) } }
+        Unit
     }
 
     private val writer = CoroutineScope(Dispatchers.IO.limitedParallelism(1))
@@ -257,12 +262,12 @@ class Numbers(private val app: Application, private val player: Player, scope: C
         steps0.delete()
     }
 
-    fun head(): String {
+    fun head(): String = Lang.inEnglish {
         val d = app.getSystemService(Context.DISPLAY_SERVICE).let { it as android.hardware.display.DisplayManager }.getDisplay(android.view.Display.DEFAULT_DISPLAY)
         val m = d?.mode
         val soc = if (Build.VERSION.SDK_INT >= 31) "${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}" else Build.HARDWARE
         val c = player.settings.value
-        return (if (BuildConfig.TRIAL) "Video Heaven trial" else "Audiophile Heaven Video Player") + " ${BuildConfig.VERSION_NAME}, ${Build.SUPPORTED_ABIS.firstOrNull()}\n" +
+        (if (BuildConfig.TRIAL) "Video Heaven trial" else "Audiophile Heaven Video Player") + " ${BuildConfig.VERSION_NAME}, ${Build.SUPPORTED_ABIS.firstOrNull()}\n" +
             "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, $soc, ${Runtime.getRuntime().availableProcessors()} cores\n" +
             "Screen ${m?.physicalWidth}×${m?.physicalHeight}, ${m?.refreshRate?.let { "%.0f".format(Locale.ROOT, it) }} pictures a second\n" +
             "Player core: ${c.engine.word}. Decoder: ${c.decoder.name.lowercase().replaceFirstChar { it.uppercase() }}. Clarity: ${c.clarity.word}." + (if (BuildConfig.MOTION) " Motion: ${if (c.motion == 0) "as filmed" else "${c.motion}"}." else "") + "\n" +
@@ -277,7 +282,7 @@ class Numbers(private val app: Application, private val player: Player, scope: C
         val all = r.fps * r.speed * r.seconds
         buildString {
             append(SimpleDateFormat("d MMM HH:mm", Locale.ENGLISH).format(r.began)).append("  ").append(r.name).append('\n')
-            append("  ${r.film}\n  ${r.core} core, ${r.decoder}; clarity ${r.look.word}${if (r.motion == 0) "" else "; motion ${r.motion} a second"}; ${r.seconds} s watched" + if (r.speed != 1f) " at ${Player.speedWord(r.speed)}" else "").append('\n')
+            append("  ${r.film}\n  ${r.core} core, ${r.decoder}; clarity ${r.look.plain}${if (r.motion == 0) "" else "; motion ${r.motion} a second"}; ${r.seconds} s watched" + if (r.speed != 1f) " at ${Player.speedWord(r.speed)}" else "").append('\n')
             if (r.colours.isNotEmpty()) append("  colours: ${r.colours}\n")
             append("  lost: ${r.dropped}" + (if (all > 0) " of about ${all.toInt()} (${f(100 * r.dropped / all)} %)" else "") + ", worst 4 s: ${f(100 * r.worst)} %\n")
             if (r.paints > 0) append("  drawing: ${f(r.paintNs / 1e6f / r.paints)} ms each, slowest ${f(r.paintMax / 1e6f)} ms" + (if (r.gpuMs > 0) "; graphics chip ${f(r.gpuMs)} ms, at most ${f(r.gpuPeak)} ms" else "; graphics chip: not told") + "\n")
@@ -292,7 +297,7 @@ class Numbers(private val app: Application, private val player: Player, scope: C
         }
     }
 
-    fun text(): String = head() + "\n\n" + (if (lately.isEmpty()) "" else "Last seen at $lately\n\n") + synchronized(this) { if (log.isEmpty()) "" else "What smooth motion did by itself:\n" + log.reversed().joinToString("\n") { "  $it" } + "\n\n" } + films().ifEmpty { "Nothing measured since the app was opened. Play a film for a minute, then look again." } + if (before.isEmpty()) "" else "\n\nBefore the app was last closed:\n\n$before"
+    fun text(): String = Lang.inEnglish { head() + "\n\n" + (if (lately.isEmpty()) "" else "Last seen at $lately\n\n") + synchronized(this) { if (log.isEmpty()) "" else "What smooth motion did by itself:\n" + log.reversed().joinToString("\n") { "  $it" } + "\n\n" } + films().ifEmpty { "Nothing measured since the app was opened. Play a film for a minute, then look again." } + if (before.isEmpty()) "" else "\n\nBefore the app was last closed:\n\n$before" }
 
     private companion object {
         const val LOG = 40

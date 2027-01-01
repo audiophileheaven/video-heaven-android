@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.ui
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.t
+import com.audiophileheaven.video.core.tn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -126,9 +129,9 @@ fun BoxScope.Panels(player: Player, ui: PlayerState, wide: Boolean, sideways: Bo
             when (p) {
                 Panel.PLAYLIST -> Playlist(player, ui)
                 Panel.CHAPTERS -> Chapters(player, ui)
-                Panel.SOUND -> Scrolling("Sound", ui) { Sound(player, ui, volume = stand || !volumeInBar(wide, barWidth)) }
-                Panel.SUBS -> Scrolling("Subtitles", ui) { Subs(player, doors) }
-                Panel.MORE -> Scrolling("More", ui) { More(player, ui, doors) }
+                Panel.SOUND -> Scrolling(p.title, ui) { Sound(player, ui, volume = stand || !volumeInBar(wide, barWidth)) }
+                Panel.SUBS -> Scrolling(p.title, ui) { Subs(player, doors) }
+                Panel.MORE -> Scrolling(p.title, ui) { More(player, ui, doors) }
             }
         }
     }
@@ -138,8 +141,8 @@ fun BoxScope.Panels(player: Player, ui: PlayerState, wide: Boolean, sideways: Bo
 private fun Head(title: String, more: String, ui: PlayerState) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 6.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Txt(title, Type.panel, modifier = Modifier.semantics { heading() })
-        Txt(more, Type.meta, Tok.muted, Modifier.weight(1f).padding(start = 12.dp), maxLines = 1)
-        BarButton(Ic.CLOSE, "Close", glyph = 20.dp) { ui.panel = null; ui.wake() }
+        Txt(more, Type.meta, Tok.muted, Modifier.weight(1f).padding(start = 12.dp), maxLines = 2)
+        BarButton(Ic.CLOSE, t(R.string.close), glyph = 20.dp) { ui.panel = null; ui.wake() }
     }
 }
 
@@ -161,34 +164,36 @@ private fun Sound(player: Player, ui: PlayerState, volume: Boolean) {
     if (volume) {
         var now by remember { androidx.compose.runtime.mutableFloatStateOf(player.volume()) }
         LaunchedEffect(Unit) { while (true) { if (!ui.holding) now = player.volume(); kotlinx.coroutines.delay(if (ui.moving) 100 else 800) } }
-        LevelRow("Volume", { now }, "${Math.round(now * 100)} %", ui, onTouch = ui::volumeTouch) { now = it; ui.volumeTo(it) }
+        LevelRow(t(R.string.player_volume), { now }, t(R.string.percent, Math.round(now * 100)), ui, onTouch = ui::volumeTouch) { now = it; ui.volumeTo(it) }
         Hairline()
     }
-    GroupLabel("Track")
+    GroupLabel(t(R.string.sound_track))
     val tracks = s.tracks.filter { it.kind == TrackKind.AUDIO }
     when {
-        tracks.isEmpty() -> PanelRow("No sound in this file", fact = true)
-        tracks.size == 1 -> PanelRow(trackName(tracks[0], 0), if (tracks[0].playable) "" else "No decoder on this phone", fact = true)
+        tracks.isEmpty() -> PanelRow(t(R.string.sound_none), fact = true)
+        tracks.size == 1 -> PanelRow(trackName(tracks[0], 0), if (tracks[0].playable) "" else t(R.string.sound_no_decoder), fact = true)
         else -> {
-            tracks.forEachIndexed { i, t -> PanelRow(trackName(t, i), if (t.playable) "" else "No decoder on this phone", on = t.selected, enabled = t.playable) { player.pickSound(t) } }
-            Txt("The next videos of this folder begin with the same", Type.hint, Tok.muted, Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 8.dp))
+            tracks.forEachIndexed { i, a -> PanelRow(trackName(a, i), if (a.playable) "" else t(R.string.sound_no_decoder), on = a.selected, enabled = a.playable) { player.pickSound(a) } }
+            Txt(t(R.string.sound_same_next), Type.hint, Tok.muted, Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 8.dp))
         }
     }
     Hairline()
-    GroupLabel("Output")
+    GroupLabel(t(R.string.sound_output))
     val own by player.own.now.collectAsState()
     var first by remember { mutableStateOf(false) }
     val c by player.settings.now.collectAsState()
-    PanelRow(out.name, if (own.ours) "Our USB driver: ${player.own.words(s)}" else if (alone) "Android chooses the output. Its own volume is set there: 100 % here is all it gives" else "Android chooses the output", fact = true)
+    PanelRow(out.name, if (own.ours) t(R.string.sound_by_us, player.own.words(s)) else t(if (alone) R.string.sound_by_android_alone else R.string.sound_by_android), fact = true)
     if (player.own.there && (own.dac.isNotEmpty() || c.ownDriver)) PanelRow(
-        "Our own USB driver",
-        when {
-            own.why.isNotEmpty() -> "Android plays the sound: ${own.why}"
-            !c.ownDriver -> "${own.dac} gets the film's sound from this app, with nothing of Android's in between. Other apps are heard from the phone meanwhile"
-            own.dac.isEmpty() -> "Waits for a USB DAC"
-            own.ours -> "Other apps are heard from the phone meanwhile"
-            !player.core.takesOwnSound -> "Not with Android's own core, which plays this film"
-            else -> "Takes over when the film plays"
+        t(R.string.sound_driver),
+        own.why.let { why ->
+            when {
+                why != null -> t(R.string.sound_driver_why_android, why)
+                !c.ownDriver -> t(R.string.sound_driver_off, own.dac)
+                own.dac.isEmpty() -> t(R.string.sound_driver_waits)
+                own.ours -> t(R.string.sound_driver_on)
+                !player.core.takesOwnSound -> t(R.string.sound_driver_core)
+                else -> t(R.string.sound_driver_soon)
+            }
         }, switch = c.ownDriver,
     ) {
         if (!c.ownDriver && !c.ownTold) first = true
@@ -203,23 +208,27 @@ private fun Sound(player: Player, ui: PlayerState, volume: Boolean) {
         }
     }
     if (first && c.ownDriver) Txt(
-        "From now on this app sends a film's sound to your USB DAC itself, without Android in between; a DAC used for the first time starts ${-c.safeDb} dB below full, and the volume keys take it from there.",
+        t(R.string.sound_driver_told, -c.safeDb),
         Type.hint, Tok.text, Modifier.bringIntoViewRequester(seen).padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
     )
     if (own.ours && !own.stood.isNaN()) Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp)) {
-        BesideOrUnder("The DAC's own volume") { Stepper(decibels(own.stood), false, "The DAC's own volume", { player.own.ownStep(false) }, { player.own.ownStep(true) }, "quieter", "louder", null) }
-        Txt("Stays on the DAC as you leave it, for other apps too. Not every DAC follows it", Type.hint, Tok.muted, Modifier.padding(top = 6.dp, bottom = 4.dp))
+        val name = t(R.string.sound_dac_volume)
+        BesideOrUnder(name) { Stepper(decibels(own.stood), false, name, { player.own.ownStep(false) }, { player.own.ownStep(true) }, R.string.sound_quieter, R.string.sound_louder, null) }
+        Txt(t(R.string.sound_dac_volume_hint), Type.hint, Tok.muted, Modifier.padding(top = 6.dp, bottom = 4.dp))
     }
     Hairline()
     @Suppress("UNUSED_EXPRESSION") v
     val ms = player.store.outputDelay(out.key)
-    DelayRow("Sound", ms, if (ms == 0) (if (out.wireless) "When the words and the lips part; remembered for these headphones" else "For Bluetooth headphones; remembered for this output") else "Sound ${Delay.words(ms)} on this output") { player.nudgeSound(it) }
+    DelayRow(
+        t(R.string.sound_title), ms,
+        if (ms == 0) t(if (out.wireless) R.string.delay_hint_wireless else R.string.delay_hint_sound) else t(if (ms < 0) R.string.delay_sound_earlier else R.string.delay_sound_later, Delay.size(ms)),
+    ) { player.nudgeSound(it) }
 }
 
 @Composable
 private fun DelayRow(what: String, ms: Int, hint: String, onStep: (Int?) -> Unit) {
     Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp)) {
-        BesideOrUnder("Delay") { Stepper(Delay.short(ms), ms == 0, what, { onStep(-Delay.STEP) }, { onStep(Delay.STEP) }, onZero = { onStep(null) }) }
+        BesideOrUnder(t(R.string.delay)) { Stepper(Delay.short(ms), ms == 0, what, { onStep(-Delay.STEP) }, { onStep(Delay.STEP) }, onZero = { onStep(null) }) }
         Txt(hint, Type.hint, Tok.muted, Modifier.padding(top = 6.dp, bottom = 4.dp))
     }
 }
@@ -232,10 +241,10 @@ private fun LevelRow(name: String, value: () -> Float, words: String, ui: Player
         Slider(value, name, { words }, Modifier.weight(1f).height(48.dp).padding(horizontal = 14.dp), onStart = { ui.holding = true; onTouch() }, onMove = onMove, onEnd = { ui.holding = false; ui.wake() }, scrolls = true)
         // (as wide as "100 %" always: the bar beside it must not grow or shrink under a finger)
         if (onOwn == null) Box(contentAlignment = Alignment.CenterEnd) {
-            Txt("100 %", Type.choice, androidx.compose.ui.graphics.Color.Transparent, Modifier.clearAndSetSemantics { }, maxLines = 1)
+            Txt(t(R.string.percent, 100), Type.choice, androidx.compose.ui.graphics.Color.Transparent, Modifier.clearAndSetSemantics { }, maxLines = 1)
             Txt(words, Type.choice, Tok.text, maxLines = 1)
         }
-        else Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Tok.quiet).press("$name as the phone has it", onClick = onOwn).heightIn(min = 48.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Txt(words, Type.choice, Tok.text, maxLines = 1) }
+        else Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Tok.quiet).press(t(R.string.more_brightness_phone_spoken), onClick = onOwn).heightIn(min = 48.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Txt(words, Type.choice, Tok.text, maxLines = 1) }
     }
 }
 
@@ -272,29 +281,29 @@ private fun Subs(player: Player, doors: PlayerDoors) {
     val c by player.settings.now.collectAsState()
     val v by player.store.version.collectAsState()
     val tracks = s.tracks.filter { it.kind == TrackKind.SUBTITLE }
-    PanelRow("Off", on = tracks.none { it.selected }) { player.pickSubs(null) }
-    tracks.forEachIndexed { i, t ->
+    PanelRow(t(R.string.subs_off), on = tracks.none { it.selected }) { player.pickSubs(null) }
+    tracks.forEachIndexed { i, s ->
         PanelRow(
-            if (t.file != null) t.file else trackName(t, i, codec = false),
-            when {
-                !t.playable -> "In the file (${t.codec}): pictures, which only the mpv core shows"
-                t.file != null -> "From a subtitle file (${t.codec})"
-                else -> "In the file (${t.codec})"
-            },
-            on = t.selected, enabled = t.playable,
-        ) { player.pickSubs(t) }
+            if (s.file != null) s.file.ifEmpty { t(R.string.subs_title) } else trackName(s, i, codec = false),
+            t(if (!s.playable) R.string.subs_in_file_pictures else if (s.file != null) R.string.subs_from_file else R.string.subs_in_file, s.codec),
+            on = s.selected, enabled = s.playable,
+        ) { player.pickSubs(s) }
     }
-    PanelRow("Add a subtitle file…", "SRT, ASS or WebVTT", onClick = doors.addSubs)
+    PanelRow(t(R.string.subs_add), t(R.string.subs_add_hint), onClick = doors.addSubs)
     Hairline()
-    ChoiceRow("Size", listOf("Smaller", "Normal", "Larger", "Largest"), SIZES.indexOfFirst { kotlin.math.abs(it - c.subSize) < 0.01f }) { i -> player.settings.change { it.copy(subSize = SIZES[i]) } }
+    ChoiceRow(t(R.string.subs_size), SIZE_WORDS.map { t(it) }, SIZES.indexOfFirst { kotlin.math.abs(it - c.subSize) < 0.01f }) { i -> player.settings.change { it.copy(subSize = SIZES[i]) } }
     // (what the core draws comes with its own looks)
-    if (!player.core.drawsSubtitles) ChoiceRow("Style", SubStyle.entries.map { it.word }, c.subStyle.ordinal) { i -> player.settings.change { it.copy(subStyle = SubStyle.entries[i]) } }
+    if (!player.core.drawsSubtitles) ChoiceRow(t(R.string.subs_style), SubStyle.entries.map { it.word }, c.subStyle.ordinal) { i -> player.settings.change { it.copy(subStyle = SubStyle.entries[i]) } }
     @Suppress("UNUSED_EXPRESSION") v
     val ms = player.subDelay()
-    DelayRow("Subtitles", ms, if (ms == 0) "When the words come early or late; for this video" else "Subtitles ${Delay.words(ms)} in this video") { player.nudgeSubs(it) }
+    DelayRow(
+        t(R.string.subs_title), ms, if (ms == 0) t(R.string.delay_hint_subs) else t(if (ms < 0) R.string.delay_subs_earlier else R.string.delay_subs_later, Delay.size(ms)),
+    ) { player.nudgeSubs(it) }
 }
 
-private val SIZES = listOf(0.85f, 1f, 1.2f, 1.4f)
+/** How large subtitles can be, and what each is called. */
+val SIZES = listOf(0.85f, 1f, 1.2f, 1.4f)
+val SIZE_WORDS = listOf(R.string.subs_smaller, R.string.subs_normal, R.string.subs_larger, R.string.subs_largest)
 
 @Composable
 fun ChoiceRow(name: String, words: List<String>, on: Int, hint: String = "", room: List<String> = emptyList(), chosen: Int = on, onPick: (Int) -> Unit) {
@@ -315,15 +324,15 @@ private fun More(player: Player, ui: PlayerState, doors: PlayerDoors) {
     // (while the next film is being opened with this panel open, its rows stay as they were: they would go and come back, and all of it would move)
     val film = remember { arrayOf(s.video) }
     // (ready and paused, but its first picture is still on its way: also then. A file without a picture says so in its error)
-    val known = s.phase != com.audiophileheaven.video.core.Phase.OPENING && !s.waiting && (s.phase != com.audiophileheaven.video.core.Phase.READY || s.error.isNotEmpty())
+    val known = s.phase != com.audiophileheaven.video.core.Phase.OPENING && !s.waiting && (s.phase != com.audiophileheaven.video.core.Phase.READY || s.error != null)
     if (s.video != null || known) film[0] = s.video
-    ChoiceRow("Speed", SPEEDS.map { Player.speedWord(it) }, SPEEDS.indexOfFirst { kotlin.math.abs(it - s.speed) < 0.01f }) { player.setSpeed(SPEEDS[it]) }
-    ChoiceRow("Picture", listOf("Whole", "Filled"), if (c.fill) 1 else 0) { i -> player.settings.change { it.copy(fill = i == 1) } }
+    ChoiceRow(t(R.string.more_speed), SPEEDS.map { Player.speedWord(it) }, SPEEDS.indexOfFirst { kotlin.math.abs(it - s.speed) < 0.01f }) { player.setSpeed(SPEEDS[it]) }
+    ChoiceRow(t(R.string.more_picture), listOf(t(R.string.more_whole), t(R.string.more_filled)), if (c.fill) 1 else 0) { i -> player.settings.change { it.copy(fill = i == 1) } }
     if (player.hasMpv) {
         val now by player.clarity.collectAsState()
         // (what the graphics of this phone cannot draw is not offered; chosen on another phone and brought here, the next best stands lit)
         val looks = player.looks
-        ChoiceRow("Clarity", looks.map { it.word }, looks.indexOf(if (c.clarity in looks) c.clarity else now.look), Care.under(c.clarity, now, player.core.name == "mpv", player.enlarged(), looks), Care.notes(looks)) { player.pickClarity(looks[it]) }
+        ChoiceRow(t(R.string.more_clarity), looks.map { it.word }, looks.indexOf(if (c.clarity in looks) c.clarity else now.look), Care.under(c.clarity, now, player.core.name == "mpv", player.enlarged(), looks), Care.notes(looks)) { player.pickClarity(looks[it]) }
     }
     if (player.canMove) {
         val now by player.motion.collectAsState()
@@ -332,7 +341,7 @@ private fun More(player: Player, ui: PlayerState, doors: PlayerDoors) {
         val screen = if (draws > 0) draws else remember { player.screenDraws }
         // (lit is what runs now; what was chosen keeps an outline while the phone does less)
         ChoiceRow(
-            "Motion", Ease.CHOICES.map { if (it == 0) "As filmed" else "$it" }, Ease.CHOICES.indexOf(Ease.lit(c.motion, now, state)), Ease.line(c.motion, now, state, player.filmRate, screen, player.motionRefused),
+            t(R.string.more_motion), Ease.CHOICES.map { if (it == 0) t(R.string.more_as_filmed) else "$it" }, Ease.CHOICES.indexOf(Ease.lit(c.motion, now, state)), Ease.line(c.motion, now, state, player.filmRate, screen, player.motionRefused),
             Ease.notes(screen), Ease.CHOICES.indexOf(c.motion),
         ) { player.pickMotion(Ease.CHOICES[it]) }
         if (com.audiophileheaven.video.BuildConfig.TRIAL && c.motion > 0) {
@@ -344,35 +353,38 @@ private fun More(player: Player, ui: PlayerState, doors: PlayerDoors) {
             }
         }
     }
-    LevelRow("Brightness", { ui.brightness ?: doors.light() }, ui.brightness?.let { "${Math.round(it * 100)} %" } ?: "Phone's", ui, onOwn = { ui.ownLight() }) { ui.lightTo(it, doors.light()) }
+    LevelRow(t(R.string.more_brightness), { ui.brightness ?: doors.light() }, ui.brightness?.let { t(R.string.percent, Math.round(it * 100)) } ?: t(R.string.more_brightness_phone), ui, onOwn = { ui.ownLight() }) { ui.lightTo(it, doors.light()) }
     Hairline()
     val part by player.part.now.collectAsState()
     val p = part
     PanelRow(
-        if (p == null) "Repeat a part" else if (p.to < 0) "End the part here" else "Stop repeating",
-        if (p == null) "Tap where it begins, then where it ends" else if (p.to < 0) "It begins at ${Names.time(p.from)}" else "${Names.time(p.from)} to ${Names.time(p.to)}",
+        t(if (p == null) R.string.more_part else if (p.to < 0) R.string.more_part_end else R.string.more_part_stop),
+        if (p == null) t(R.string.more_part_hint) else if (p.to < 0) t(R.string.more_part_begins, Names.time(p.from)) else t(R.string.more_part_from_to, Names.time(p.from), Names.time(p.to)),
         onClick = { player.part.tap() },
     )
     val asleep by player.sleep.set.collectAsState()
     val left by player.sleep.left.collectAsState()
     val times = listOf(Sleep.OFF, 15, 30, 60)
-    ChoiceRow("Sleep timer", listOf("Off", "15 min", "30 min", "1 hour"), if (asleep == Sleep.END) 0 else times.indexOf(asleep), if (asleep > 0) "Pauses in $left min, the sound goes out slowly" else "", listOf("Pauses in 60 min, the sound goes out slowly")) { player.sleep.set(times[it]) }
-    PanelRow("Stop after this video", "The next one does not start", switch = asleep == Sleep.END, onClick = { player.sleep.set(if (asleep == Sleep.END) Sleep.OFF else Sleep.END) })
+    ChoiceRow(
+        t(R.string.more_sleep), listOf(R.string.more_sleep_off, R.string.more_sleep_15, R.string.more_sleep_30, R.string.more_sleep_60).map { t(it) }, if (asleep == Sleep.END) 0 else times.indexOf(asleep),
+        if (asleep > 0) tn(R.plurals.more_sleep_hint, left) else "", listOf(tn(R.plurals.more_sleep_hint, 60)),
+    ) { player.sleep.set(times[it]) }
+    PanelRow(t(R.string.more_sleep_end), t(R.string.more_sleep_end_hint), switch = asleep == Sleep.END, onClick = { player.sleep.set(if (asleep == Sleep.END) Sleep.OFF else Sleep.END) })
     Hairline()
-    if (film[0] != null) PanelRow("Save this picture", "As large as the film has it, without the controls. In ${Keep.SHOWN}", onClick = {
+    if (film[0] != null) PanelRow(t(R.string.more_save), t(R.string.more_save_hint, Keep.SHOWN), onClick = {
         if (s.video != null) {
             ui.panel = null
             player.keep.picture()
         }
     })
-    PanelRow("Information", "Codecs, decoder, frames", switch = c.card, onClick = { player.settings.change { it.copy(card = !it.card) } })
-    doors.window?.let { PanelRow("Small window", "The video over your other apps", icon = null, onClick = it) }
-    PanelRow("Lock the controls", "Touches do nothing until you unlock", onClick = {
+    PanelRow(t(R.string.more_info), t(R.string.more_info_hint), switch = c.card, onClick = { player.settings.change { it.copy(card = !it.card) } })
+    doors.window?.let { PanelRow(t(R.string.more_window), t(R.string.more_window_hint), icon = null, onClick = it) }
+    PanelRow(t(R.string.more_lock), t(R.string.more_lock_hint), onClick = {
         ui.locked = true
         ui.lockShown = true
         ui.rest()
     })
-    PanelRow("Settings", onClick = doors.settings)
+    PanelRow(t(R.string.settings), onClick = doors.settings)
     // (last, so that all the others kept their places when it came)
     if (player.combs.offered(film[0])) {
         Hairline()
@@ -390,19 +402,19 @@ private fun CombRow(player: Player) {
     val byHand = n.choice == Deinterlacing.TELEVISION || n.choice == Deinterlacing.FILM
     val there by androidx.compose.animation.core.animateFloatAsState(if (byHand) 1f else 0f, androidx.compose.animation.core.tween(Motion.GLIDE_MS, easing = Motion.glide), label = "swap")
     Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Txt("Deinterlacing", Type.word, Tok.soft, Modifier.weight(1f))
+        // (beside each other where both fit whole, as everywhere: the word is long in every language)
+        BesideOrUnder(t(R.string.comb_title)) {
             Box(
                 Modifier.graphicsLayer { alpha = there }.then(if (byHand) Modifier else Modifier.clearAndSetSemantics { })
-                    .press("Swap lines", enabled = byHand, plate = false) { player.combs.swap() }.heightIn(min = 48.dp),
+                    .press(t(R.string.comb_swap), enabled = byHand, plate = false) { player.combs.swap() }.heightIn(min = 48.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 // (48 dp to the finger, less to the eye: it must not touch the choices under it)
-                Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(8.dp)).background(Tok.quiet).padding(horizontal = 14.dp, vertical = 4.dp), contentAlignment = Alignment.Center) { Txt("Swap lines", Type.choice, Tok.text, maxLines = 1) }
+                Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(8.dp)).background(Tok.quiet).padding(horizontal = 14.dp, vertical = 4.dp), contentAlignment = Alignment.Center) { Txt(t(R.string.comb_swap), Type.choice, Tok.text, maxLines = 1) }
             }
         }
         // (9 dp: all four in one line on a phone held upright)
-        Segments(Deinterlacing.entries.map { it.word }, n.choice.ordinal, what = "Deinterlacing", beside = 9.dp) { player.combs.pick(Deinterlacing.entries[it]) }
+        Segments(Deinterlacing.entries.map { it.word }, n.choice.ordinal, what = t(R.string.comb_title), beside = 9.dp) { player.combs.pick(Deinterlacing.entries[it]) }
         Note(Combs.line(n, at), Combs.notes + "\n", Modifier.padding(top = 5.dp, bottom = 2.dp))
     }
 }
@@ -421,7 +433,7 @@ private fun Chapters(player: Player, ui: PlayerState) {
     val at = s.chapters.indexOfLast { it.startMs <= ui.clock + 200 }.coerceAtLeast(0)
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (at - 2).coerceAtLeast(0))
     Column(Modifier.solid()) {
-        Head("Chapters", "${s.chapters.size}", ui)
+        Head(t(R.string.chapters_title), "${s.chapters.size}", ui)
         LazyColumn(state = list, contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 6.dp, end = 6.dp, bottom = 12.dp)) {
             itemsIndexed(s.chapters) { i, c ->
                 Row(
@@ -429,7 +441,7 @@ private fun Chapters(player: Player, ui: PlayerState) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Txt("${i + 1}", Type.choice, if (i == at) Tok.gold else Tok.muted, Modifier.width(30.dp))
-                    Txt(c.title.ifBlank { "Chapter ${i + 1}" }, Type.row, if (i == at) Tok.text else Tok.soft, Modifier.weight(1f), maxLines = 2)
+                    Txt(c.title.ifBlank { t(R.string.chapter_number, i + 1) }, Type.row, if (i == at) Tok.text else Tok.soft, Modifier.weight(1f), maxLines = 2)
                     Txt(Names.time(c.startMs), Type.meta, Tok.muted, Modifier.padding(start = 12.dp))
                 }
             }
@@ -442,7 +454,7 @@ private fun Playlist(player: Player, ui: PlayerState) {
     val p by player.playing.collectAsState()
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (p.index - 1).coerceAtLeast(0))
     Column(Modifier.solid()) {
-        Head("Playlist", if (p.items.size == 1) "1 video" else "${p.items.size} videos", ui)
+        Head(t(R.string.playlist_title), count(p.items.size), ui)
         LazyColumn(state = list, contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 6.dp, end = 6.dp, bottom = 12.dp)) {
             itemsIndexed(p.items, key = { _, i -> i.source.key }) { i, item ->
                 Row(
@@ -452,7 +464,7 @@ private fun Playlist(player: Player, ui: PlayerState) {
                     Thumb(player, item, Modifier.size(92.dp, 52.dp))
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Txt(item.title, Type.cell, if (i == p.index) Tok.text else Tok.soft, maxLines = 2)
-                        val more = listOfNotNull(if (i == p.index) "Now playing" else null, item.durationMs.takeIf { it > 0 }?.let(Names::time)).joinToString(" · ")
+                        val more = listOfNotNull(if (i == p.index) t(R.string.playlist_now) else null, item.durationMs.takeIf { it > 0 }?.let(Names::time)).joinToString(" · ")
                         if (more.isNotEmpty()) Txt(more, Type.meta, Tok.muted, Modifier.padding(top = 2.dp), maxLines = 1)
                     }
                 }
@@ -487,12 +499,14 @@ fun VideoThumb(player: Player, v: Video, modifier: Modifier, radius: Dp = 8.dp) 
 }
 
 /** A track as shown: its own title, else its language, else its number; then the codec. */
-fun trackName(t: Track, n: Int, codec: Boolean = true): String {
+fun trackName(a: Track, n: Int, codec: Boolean = true): String {
+    val lang = Names.languageShown(a)
     val name = when {
-        t.title.isNotBlank() && t.lang.isNotEmpty() && !t.title.contains(t.lang, true) -> "${t.lang} · ${t.title}"
-        t.title.isNotBlank() -> t.title
-        t.lang.isNotEmpty() -> t.lang
-        else -> "Track ${n + 1}"
+        // (its title says it already, in the film's own words or in ours)
+        a.title.isNotBlank() && lang.isNotEmpty() && !a.title.contains(a.lang, true) && !a.title.contains(lang, true) -> "$lang · ${a.title}"
+        a.title.isNotBlank() -> a.title
+        lang.isNotEmpty() -> lang
+        else -> t(R.string.track_number, n + 1)
     }
-    return if (codec && t.codec.isNotEmpty()) "$name · ${t.codec}" else name
+    return if (codec && a.codec.isNotEmpty()) "$name · ${a.codec}" else name
 }

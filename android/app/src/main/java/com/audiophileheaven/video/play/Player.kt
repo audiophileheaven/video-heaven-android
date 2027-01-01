@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.play
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.t
+import com.audiophileheaven.video.core.dec
+import com.audiophileheaven.video.core.Said
+import com.audiophileheaven.video.core.Lang
+import com.audiophileheaven.video.lib.Language
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -58,13 +64,15 @@ data class Playing(val items: List<Item> = emptyList(), val index: Int = -1, val
     val item get() = items.getOrNull(index)
 }
 
-/** Words shown for a moment; [n] tells two of the same apart. */
-data class Toast(val text: String, val n: Int)
+/** Words shown for a moment, a [Said] most of the time; [n] tells two of the same apart. */
+data class Toast(val text: Any, val n: Int)
 
 /** The app's one player: what plays, what is remembered, and everything that may happen to it. Main thread only. */
 class Player(private val app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val settings = Settings(app)
+    /** The language all of it speaks. (Before everything else: the others may have something to say already.) */
+    val language = Language(app, { settings.value.language }, { l -> settings.change { it.copy(language = l) } })
     val store = Store(app)
     val library = Library(app, scope) { settings.value.trees }
     val thumbs = Thumbs(app)
@@ -241,12 +249,13 @@ class Player(private val app: Application) {
         to.setClarity(_clarity.value.look)
         to.setSubtitleSize(settings.value.subSize)
         to.setSoundDelay(store.outputDelay(outputs.now.value.key))
-        val it = _playing.value.item ?: return
+        val it = _playing.value.item
+        // (to a core that does not know our driver: only once Android has the DAC again. Also with no film open: the DAC may still be ours from the last one)
+        val wait = own.coreChanges(to.takesOwnSound, play && it != null)
+        own.look()
+        if (it == null) return
         chosenFor = ""
         gentleFor = ""
-        // (to a core that does not know our driver: only once Android has the DAC again)
-        val wait = own.coreChanges(to.takesOwnSound, play)
-        own.look()
         openedAt = at
         to.setComb(it.source.key, combs.plan(it.source))
         to.load(it.source, at, play && !wait, soundFor(it.source))
@@ -332,7 +341,7 @@ class Player(private val app: Application) {
             if (firstTry.failed(::crashed)) {
                 Log.w(TAG, "the app ended while smooth motion was tried for the first time: not on this phone")
                 settings.change { it.copy(motion = 0, noMotion = HERE) }
-                say("The app ended while smooth motion was getting started. It is off now, and not offered on this phone for the time being")
+                say(Said(R.string.motion_said_ended))
             }
         }
         if (com.audiophileheaven.video.BuildConfig.MOTION) scope.launch {
@@ -390,12 +399,12 @@ class Player(private val app: Application) {
     val filmRate get() = core.state.value.let { s -> (s.video?.rate ?: 0f).let { if (it in 1f..300f) it * s.speed else 0f } }
 
     /** As much motion as was chosen and the phone can do now, and the screen's rate that goes with it. What has become less, in words. */
-    private fun move(): String {
-        val c = compositor.value ?: return ""
+    private fun move(): Said? {
+        val c = compositor.value ?: return null
         // (not in this build, or not for this phone: nothing about how films are shown, and nothing asked of the screen)
         val chosen = settings.value.motion
-        if (chosen == 0 && _engine.value == Ease.State.OFF) return ""
-        val m = c.smooth?.takeIf { chosen == 0 || mayMove && it.there } ?: return ""
+        if (chosen == 0 && _engine.value == Ease.State.OFF) return null
+        val m = c.smooth?.takeIf { chosen == 0 || mayMove && it.there } ?: return null
         val s = core.state.value
         // (asked like this, not whether it is mpv: that would start mpv for whoever chose Android's own core)
         val ours = core is Painter
@@ -433,15 +442,14 @@ class Player(private val app: Application) {
         _motion.value = now
         _engine.value = state
         if (c.unable && settings.value.noMotion != HERE) settings.change { it.copy(noMotion = HERE) }
-        if (now.why == null || s.phase != Phase.READY || !ours) return ""
-        return if (now.step.cost(120f) < before.step.cost(120f)) Ease.said(now) else ""
+        if (now.why == null || s.phase != Phase.READY || !ours) return null
+        return if (now.step.cost(120f) < before.step.cost(120f)) Ease.said(now) else null
     }
 
     /** Both extras once more after something changed: what became less is said once. */
     private fun adjust() {
-        val said = listOf(move(), clear()).filter { it.isNotEmpty() }.joinToString(". ")
-        if (said.isEmpty()) return
-        numbers.note(core.state.value.key, core.name, said)
+        val said = listOfNotNull(move(), clear()).reduceOrNull { a, b -> Said(R.string.say_both, a, b) } ?: return
+        numbers.note(core.state.value.key, core.name, Lang.inEnglish { "$said" })
         if (visible) say(said)
     }
 
@@ -524,7 +532,7 @@ class Player(private val app: Application) {
         if (if (lookMs > 0) lookMs * filmRate / 1000 < mine else drawn.level < 2) return false
         tooMuch(drawn, "beside smooth motion: $why")
         verdict.begin()
-        numbers.motion("${drawn.word} gives way, motion stays: ${if (lookMs > 0) "${lookMs.toInt()} ms for each picture of the film" else "its cost is not told"}; $why", look)
+        numbers.motion("${drawn.plain} gives way, motion stays: ${if (lookMs > 0) "${lookMs.toInt()} ms for each picture of the film" else "its cost is not told"}; $why", look)
         return true
     }
 
@@ -570,18 +578,18 @@ class Player(private val app: Application) {
     }
 
     /** The core draws what the phone can do now of what was chosen; what is less than a moment ago, in words. */
-    private fun clear(): String {
+    private fun clear(): Said? {
         val s = core.state.value
         val before = _clarity.value.look
         care.can = core.clarities
         val now = care.now(settings.value.clarity, Pace.kind(s))
         _clarity.value = now
-        if (now.look == before) return ""
+        if (now.look == before) return null
         core.setClarity(now.look)
         lookMs = 0f
         weigh()
         pace.again(SystemClock.elapsedRealtime())
-        if (now.look.level >= before.level || now.why == null || s.phase != Phase.READY || core !== mpv) return ""
+        if (now.look.level >= before.level || now.why == null || s.phase != Phase.READY || core !== mpv) return null
         return Care.said(before, now, _engine.value == Ease.State.RUNS)
     }
 
@@ -618,7 +626,7 @@ class Player(private val app: Application) {
 
     private fun tooMuch(look: Clarity, why: String) {
         val kind = Pace.kind(core.state.value) ?: return
-        numbers.note(core.state.value.key, core.name, "${look.word}: $why")
+        numbers.note(core.state.value.key, core.name, "${look.plain}: $why")
         care.tooMuch(kind, look)
         settings.change { it.copy(tooMuch = care.kept) }
         adjust()
@@ -633,7 +641,7 @@ class Player(private val app: Application) {
         care.chosen(kind, power.currentThermalStatus)
         if (c.level == 2 && c.name !in settings.value.drawnBefore && core === mpv) {
             settings.change { it.copy(drawnBefore = it.drawnBefore + c.name) }
-            say("Getting ${c.word} ready: the first time takes a moment")
+            say(Said(R.string.clarity_getting_ready, c.said))
         }
         if (kind != null && c != Clarity.ORIGINAL && core === mpv) {
             gentle.removeAll { it.like(kind) }
@@ -664,8 +672,8 @@ class Player(private val app: Application) {
         if (settings.value.engine != Engine.AUTO || mpv == null || compositor.value == null || cannotDraw) return
         // (green is no picture either: the phone's Dolby Vision decoder did not take it, and the plain one under it plays)
         val green = core === ownDecoders && s.video?.wrongColours == true
-        val noPicture = s.phase == Phase.FAILED || s.error.isNotEmpty() || green
-        val failed = noPicture || s.soundNote.isNotEmpty()
+        val noPicture = s.phase == Phase.FAILED || s.error != null || green
+        val failed = noPicture || s.soundNote != null
         val kind = Pace.kind(s)
         val given = gaveUp?.takeIf { it.first == s.key }?.second
         // (which decoder took it is known a moment after the film counts as settled; it cannot go back and forth, its kind is kept in [only])
@@ -855,14 +863,14 @@ class Player(private val app: Application) {
                 scope.launch {
                     val key = s.key
                     withTimeoutOrNull(Reach.LIMIT) { core.state.first { it.key != key || !it.seeking } } ?: return@launch
-                    if (core.state.value.key == key) say("${Names.time(at)} takes too long to reach in this file. Play goes on at ${Names.time(core.positionMs())}")
+                    if (core.state.value.key == key) say(Said(R.string.say_seek_slow, Names.time(at), Names.time(core.positionMs())))
                 }
             }
             Reach.Next.ANEW -> {
                 Log.w(TAG, "no picture at $at at all: opened anew at ${limit.before}")
                 chosenFor = ""
                 _playing.value.item?.let { openedAt = limit.before; begin(it.source, openedAt, !s.paused) }
-                say("This file could not go to ${Names.time(at)}. Play goes on at ${Names.time(limit.before)}")
+                say(Said(R.string.say_seek_failed, Names.time(at), Names.time(limit.before)))
             }
             Reach.Next.START -> {
                 Log.w(TAG, "no picture at $openedAt after ${Reach.OPENING} ms: from the beginning")
@@ -871,7 +879,7 @@ class Player(private val app: Application) {
                 val was = openedAt
                 openedAt = 0
                 _playing.value.item?.let { begin(it.source, 0, !s.paused) }
-                say("${Names.time(was)} takes too long to reach in this file. Play starts at its beginning")
+                say(Said(R.string.say_seek_start, Names.time(was)))
             }
         }
     }
@@ -937,7 +945,7 @@ class Player(private val app: Application) {
             core.setPaused(true)
             focus.leave()
         }
-        if (s.soundNote.isNotEmpty() && s.soundNote != before.soundNote) say(s.soundNote)
+        s.soundNote?.let { if (it != before.soundNote) say(it) }
         // (in the small window, or behind something, no sentence can be read: it waits)
         if (s.video?.wrongColours == true && s.phase == Phase.READY && !s.waiting && front && coloursSaid != s.key) {
             coloursSaid = s.key
@@ -1065,7 +1073,7 @@ class Player(private val app: Application) {
             else -> null
         }
         if (to == null) {
-            if (byHand) say(if (n < 2) "The only video in this list" else if (forward) "Last video in the list" else "First video in the list")
+            if (byHand) say(Said(if (n < 2) R.string.say_list_one else if (forward) R.string.say_list_last else R.string.say_list_first))
             return false
         }
         val keepPaused = byHand && paused && core.state.value.phase != Phase.ENDED
@@ -1097,22 +1105,22 @@ class Player(private val app: Application) {
         if (on) {
             ordered = p.items
             _playing.value = p.copy(items = listOf(now) + (p.items - now).shuffled(Random(SystemClock.uptimeMillis())), index = 0)
-            say("Shuffled")
+            say(Said(R.string.say_shuffled))
         } else {
             val back = ordered ?: return
             ordered = null
             _playing.value = p.copy(items = back, index = back.indexOf(now).coerceAtLeast(0))
-            say("In order again")
+            say(Said(R.string.say_in_order))
         }
     }
 
     fun repeat(on: Boolean) {
         settings.change { it.copy(repeat = on) }
-        say(if (on) "The list starts over at its end" else "Stops after the last video")
+        say(Said(if (on) R.string.say_repeat_on else R.string.say_repeat_off))
     }
 
     fun seekTo(ms: Long, how: SeekTo = SeekTo.EXACT) {
-        if (!core.state.value.seekable) return say("This video comes piece by piece from another app: no way to another place in it")
+        if (!core.state.value.seekable) return say(Said(R.string.say_no_seek))
         _resumed.value = -1
         core.seek(ms, how)
     }
@@ -1141,7 +1149,7 @@ class Player(private val app: Application) {
 
     fun setSpeed(speed: Float, quiet: Boolean = false) {
         core.setSpeed(speed)
-        if (!quiet) say("Speed ${speedWord(speed)}")
+        if (!quiet) say(Said(R.string.say_speed, speedWord(speed)))
     }
 
     fun nudgeSound(by: Int?) {
@@ -1149,7 +1157,7 @@ class Player(private val app: Application) {
         val v = if (by == null) 0 else Delay.step(store.outputDelay(o.key), by, Delay.SOUND_MAX)
         store.setOutputDelay(o.key, v)
         core.setSoundDelay(v)
-        say(if (v == 0) "Sound in sync · ${o.name}" else "Sound ${Delay.words(v)} · ${o.name}")
+        say((if (v == 0) t(R.string.say_sound_sync) else t(if (v < 0) R.string.say_sound_earlier else R.string.say_sound_later, Delay.size(v))) + " · ${o.name}")
     }
 
     fun nudgeSubs(by: Int?) {
@@ -1157,7 +1165,7 @@ class Player(private val app: Application) {
         val v = if (by == null) 0 else Delay.step(store.get(key)?.subDelay ?: 0, by, Delay.SUBS_MAX)
         store.update(key) { it.copy(subDelay = v) }
         core.setSubtitleDelay(v)
-        say(if (v == 0) "Subtitles on their own timing" else "Subtitles ${Delay.words(v)}")
+        say(if (v == 0) Said(R.string.say_subs_sync) else Said(if (v < 0) R.string.say_subs_earlier else R.string.say_subs_later, Delay.size(v)))
     }
 
     fun subDelay(): Int = _playing.value.item?.let { store.get(it.source.key)?.subDelay } ?: 0
@@ -1192,10 +1200,10 @@ class Player(private val app: Application) {
         runCatching { app.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         core.addSubtitles(Source(uri, name), select = true)
         store.update(key) { it.copy(subFile = uri.toString(), subs = -1) }
-        say("Subtitles: $name")
+        say(Said(R.string.say_subs_added, name))
     }
 
-    fun say(text: String) {
+    fun say(text: Any) {
         _toast.value = Toast(text, (_toast.value?.n ?: 0) + 1)
     }
 
@@ -1215,7 +1223,7 @@ class Player(private val app: Application) {
         { if (own.ours) null else { outputs.again(); outputs.now.value.key.takeIf { !it.startsWith("own:") } } },
     )
     private val levels = app.getSharedPreferences("volume", Context.MODE_PRIVATE)
-    private var refused: String? = null
+    private var refused: Said? = null
 
     fun keepLevels() {
         if (level.takeNews()) levels.edit().apply { level.kept().forEach { (k, v) -> putString(k, v) } }.apply()
@@ -1229,7 +1237,7 @@ class Player(private val app: Application) {
     fun volumeWords() = if (own.ours) "${Math.round(own.level() * 100)} %, our USB driver's" else level.words()
     fun pretendForTest(what: String) {
         steps.pretend = what
-        outputs.pretend = if (what.isEmpty()) null else Output("tv:$what", "TV or receiver")
+        outputs.pretend = if (what.isEmpty()) null else Output("tv:$what", Said(R.string.output_tv))
     }
 
     fun setDuck(v: Float) {
@@ -1295,7 +1303,8 @@ class Player(private val app: Application) {
 
     // (here, not above: everything it touches has to exist)
     init {
-        level.onRefused = { refused = if (level.kind == Level.Kind.STEPS && !steps.fixed) "Android holds the volume at 0 right now" else "${outputs.now.value.name}: 100 % is all it gives. Its own volume is set there" }
+        language.onChange = { session.inOtherWords() }
+        level.onRefused = { refused = if (level.kind == Level.Kind.STEPS && !steps.fixed) Said(R.string.say_volume_held) else Said(R.string.say_volume_there, outputs.now.value.called) }
         level.keep(levels.all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap())
         scope.launch { outputs.now.collect { if (!own.ours && !it.key.startsWith("own:")) level.goesTo(it.key) } }
     }
@@ -1337,7 +1346,7 @@ class Player(private val app: Application) {
         if (night == 1f) return false
         if (sleep.fades) {
             sleep.set(Sleep.OFF)
-            say("Sleep timer off")
+            say(Said(R.string.say_sleep_off))
         }
         return true
     }
@@ -1345,16 +1354,17 @@ class Player(private val app: Application) {
     companion object {
         /** "Long videos": the desktop's 20 minutes. */
         const val LONG_MS = 20 * 60_000L
-        fun speedWord(s: Float) = (if (s == s.toInt().toFloat()) s.toInt().toString() else s.toString().trimEnd('0')) + "×"
+        /** "1.5×", "2×" */
+        fun speedWord(s: Float) = (if (s == s.toInt().toFloat()) s.toInt().toString() else dec(s.toDouble(), 2).trimEnd('0')) + "×"
         private const val TAG = "ahv-play"
         /** This version of the app on this version of the system, with its graphics driver. */
         private val HERE = "${com.audiophileheaven.video.BuildConfig.VERSION_CODE} ${android.os.Build.VERSION.INCREMENTAL}"
         private const val BESIDE = "beside:"
-        const val WRONG_COLOURS = "This film is made for Dolby Vision screens (profile 5). Its colours cannot be shown rightly here"
-        const val WRONG_THERE = "This film is made for Dolby Vision screens (profile 5). Android's own core shows its colours wrong: choose Automatic in Settings, Player core"
-        const val TOO_HEAVY = "Too much for this phone: this film loses pictures. It is made for Dolby Vision, so it is decoded without the phone's own chip"
+        private val WRONG_COLOURS = Said(R.string.say_dolby_colours)
+        private val WRONG_THERE = Said(R.string.say_dolby_core)
+        private val TOO_HEAVY = Said(R.string.say_dolby_heavy)
         /** Said of one film: gone with it. */
-        internal val OF_THE_FILM = setOf(WRONG_COLOURS, WRONG_THERE, TOO_HEAVY)
+        internal val OF_THE_FILM = setOf<Any>(WRONG_COLOURS, WRONG_THERE, TOO_HEAVY)
     }
 }
 

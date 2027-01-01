@@ -21,6 +21,12 @@ object Loud {
      */
     fun below(ours: Double, android: Double) = (if (ours.isNaN() || android.isNaN()) 0.0 else ours - android).coerceIn(-70.0, -24.0)
 
+    /** What a DAC's level is kept under. Never a word of ours that changes with the language: a level from weeks ago would come back with it. */
+    fun keyOf(name: String, vendor: Int, product: Int, serial: String) = "${name.ifEmpty { NAMELESS }} $vendor:$product $serial".trim()
+
+    /** A DAC that says neither its name nor its maker's. Levels are kept under it since the first version of this driver: it stays in English, letter for letter. */
+    const val NAMELESS = "USB DAC"
+
     /** It takes this long to come up: three seconds for 24 dB, more for more. */
     fun easeMs(below: Double) = (below / -24 * 3_000).toInt()
 

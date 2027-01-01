@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.play
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.t
+import com.audiophileheaven.video.core.dec
+import com.audiophileheaven.video.core.listed
+import com.audiophileheaven.video.core.Said
 import android.app.Application
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -41,7 +46,7 @@ import kotlinx.coroutines.withContext
  */
 class OwnDriver(private val app: Application, private val player: Player, private val scope: CoroutineScope) {
     /** [dac]: a USB DAC is plugged in (its name). [ours]: our driver has it. [why]: why not, when it was asked for. [stood]: where the DAC's own volume stands, in dB (NaN: it has none). */
-    data class Now(val dac: String = "", val ours: Boolean = false, val why: String = "", val path: Path? = null, val stood: Double = Double.NaN)
+    data class Now(val dac: String = "", val ours: Boolean = false, val why: Said? = null, val path: Path? = null, val stood: Double = Double.NaN)
 
     /** What leaves the phone. */
     data class Path(val rate: Int, val channels: Int, val bits: Int, val whole: Boolean, val deeper: Boolean, val db: Double, val checked: Boolean)
@@ -89,10 +94,10 @@ class OwnDriver(private val app: Application, private val player: Player, privat
                         // (pulled out while it was being taken: never on by itself from the phone's speaker)
                         goOn = false
                         player.pause()
-                        player.say("${nameOf(d)} was unplugged")
+                        player.say(Said(R.string.usb_said_unplugged, nameOf(d)))
                     }
                 }
-                ALLOWED -> if (i.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) Unit else _now.value = _now.value.copy(why = "you did not allow it. Turn this off and on to be asked again")
+                ALLOWED -> if (i.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) Unit else _now.value = _now.value.copy(why = Said(R.string.usb_why_refused))
             }
             look()
         }
@@ -210,6 +215,8 @@ class OwnDriver(private val app: Application, private val player: Player, privat
     val coming get() = pointed && held == null
     /** The DAC that is being taken this moment. */
     private var taking = ""
+    /** It is on its way back to Android this moment: not ours to play any more, and not Android's yet. */
+    private var leaving = false
     /** Every time the sound came to our driver or left it. */
     var turns = 0
         private set
@@ -237,13 +244,16 @@ class OwnDriver(private val app: Application, private val player: Player, privat
     /** The film was playing, or was to, when the DAC had to be let go or taken: it goes on once that is done. */
     private var goOn = false
 
-    /** Another core takes over; true: it is to begin paused, because the DAC goes back to Android first. */
+    /** Another core takes over, also with no film open; true: it is to begin paused, because the DAC goes back to Android first. */
     fun coreChanges(takesOwn: Boolean, playing: Boolean): Boolean {
         pointed = false
-        if (held == null || takesOwn) return false
-        goOn = playing
+        // (ours, still ours from the film before, just being taken, or on its way back: each time Android's own sound comes next)
+        if (takesOwn || held == null && taking.isEmpty() && !leaving) return false
         // (whoever presses play before Android has it back hears Android's level, which may be far higher: it begins gently from here on, not only once that is done)
-        player.gently(Loud.below(Loud.db(shown), androidDb()))
+        player.gently(Loud.below(if (held == null && !leaving) Double.NaN else Loud.db(shown), androidAtMost()))
+        // (already on its way: what becomes of the film is settled at the end of that, and said)
+        if (held == null && leaving) return false
+        goOn = playing
         return playing
     }
 
@@ -262,7 +272,7 @@ class OwnDriver(private val app: Application, private val player: Player, privat
     fun chosen() {
         asked.clear()
         bad.clear()
-        _now.value = _now.value.copy(why = "")
+        _now.value = _now.value.copy(why = null)
         look()
     }
 
@@ -274,7 +284,7 @@ class OwnDriver(private val app: Application, private val player: Player, privat
     private suspend fun settle() {
         val d = if (pretended) null else device()
         val name = if (pretended) "Pretend DAC" else d?.let(::nameOf).orEmpty()
-        if (held == null) _now.value = _now.value.copy(dac = name, ours = false, path = null, why = if (name.isEmpty() || !player.settings.value.ownDriver) "" else _now.value.why)
+        if (held == null) _now.value = _now.value.copy(dac = name, ours = false, path = null, why = if (name.isEmpty() || !player.settings.value.ownDriver) null else _now.value.why)
         if (held != null && !kept()) giveBack()
         if (held != null || !wanted() || name.isEmpty() || (d?.deviceName ?: PRETEND) in bad) return
         if (d != null && um?.hasPermission(d) != true) {
@@ -292,7 +302,7 @@ class OwnDriver(private val app: Application, private val player: Player, privat
         listed = player.outputs.usb()
         point()
         // (two of the same make tell themselves apart only by a number that some of them have)
-        val key = if (d == null) name else "$name ${d.vendorId}:${d.productId} ${runCatching { d.serialNumber }.getOrNull().orEmpty()}".trim()
+        val key = if (d == null) name else Loud.keyOf(plain(d), d.vendorId, d.productId, runCatching { d.serialNumber }.getOrNull().orEmpty())
         val known = levels.contains("level $key")
         // (the safe level, and never above what Android let through just now)
         val gentle = Loud.first(player.settings.value.safeDb, androidDb())
@@ -312,6 +322,7 @@ class OwnDriver(private val app: Application, private val player: Player, privat
                 if (told()["waiting"] == "1") break
                 delay(10)
             }
+            if (com.audiophileheaven.video.BuildConfig.DEBUG && slowTakeForTest > 0) delay(slowTakeForTest)
             runCatching {
                 if (d == null) {
                     o.pretend(pretendedBig, pretendedOwn, start.toDouble(), gentle.toDouble(), stood)?.let { error(it.toString(Charsets.UTF_8)) }
@@ -325,25 +336,35 @@ class OwnDriver(private val app: Application, private val player: Player, privat
         turns++
         held = r.getOrNull()
         val why = r.exceptionOrNull()?.message.orEmpty()
-        _now.value = Now(name, held != null, why)
+        _now.value = Now(name, held != null, r.exceptionOrNull()?.let { (it as? No)?.said ?: if (why.isEmpty()) null else Said(R.string.usb_why_raw, why) })
         if (held == null) {
             Log.w(TAG, "not taken: $why")
             bad += d?.deviceName ?: PRETEND
             // (mpv still waits at our door: Android's card first, else its sound came from the speaker)
-            if (d != null && !pulled) backWithAndroid { false }
+            if (d != null && !pulled) {
+                // (until then it is as on the way back after a film: whatever plays now begins gently)
+                player.gently(Loud.below(Double.NaN, androidAtMost()))
+                leaving = true
+                try { backWithAndroid { false } } finally { leaving = false }
+            }
             o.expect(false)
             toAndroid()
-            if (!pulled) androidNow("Our USB driver could not take $name.", goOn || !player.core.state.value.paused)
+            if (!pulled) androidNow(Said(R.string.usb_said_could_not, name), goOn || !player.core.state.value.paused)
             goOn = false
         } else {
             val t = told()
             level = t["goal"]?.toFloatOrNull() ?: start
             keep(t, sure = true)
             shown = t["level"]?.toFloatOrNull() ?: level
+            // (another core took over while it was being taken, one that cannot play through it: back it goes, and the film waits for Android)
+            if (!player.core.takesOwnSound) {
+                switchingUntil = SystemClock.elapsedRealtime() + 1_500
+                return giveBack()
+            }
             watchSoon = SystemClock.elapsedRealtime() + 2_500
             // (mpv's own volume steps aside: the driver's does it all)
             player.ungently()
-            player.outputs.own = name
+            player.outputs.own = Output("own:${if (d == null) name else plain(d).ifEmpty { Loud.NAMELESS }}", name)
         }
         player.session.ownVolume()
         player.session.again()
@@ -367,31 +388,41 @@ class OwnDriver(private val app: Application, private val player: Player, privat
         return runCatching { am.getStreamVolumeDb(AudioManager.STREAM_MUSIC, am.getStreamVolume(AudioManager.STREAM_MUSIC), t).toDouble() }.getOrDefault(Double.NaN)
     }
 
+    /** The same as far as it can be known: while a DAC is ours, many phones list none, and Android may stand at full then. */
+    private fun androidAtMost() = androidDb().let { if (it.isNaN()) 0.0 else it }
+
     /**
      * Android plays from here on, at its own volume, which may be far above ours: never by itself in the middle of a film. It waits, says
      * so, and comes up slowly once somebody plays it.
      */
-    private fun androidNow(why: String, going: Boolean) {
-        player.gently(Loud.below(Loud.db(shown), androidDb()))
+    private fun androidNow(why: Said?, going: Boolean) {
+        player.gently(Loud.below(Loud.db(shown), androidAtMost()))
         if (going && player.playing.value.item != null) {
             player.pause()
-            player.say("$why Android plays the sound now, at its own volume. Press play to go on.".trim())
-        } else player.say("$why Android plays the sound now, at its own volume.".trim())
+            player.say(after(why, Said(R.string.usb_said_android_paused)))
+        } else player.say(after(why, Said(R.string.usb_said_android)))
     }
 
+    private fun after(why: Said?, then: Said) = if (why == null) then else Said(R.string.sentences, why, then)
+
+    /** Why it was not taken, in our words; whatever else goes wrong says it in the system's or the driver's. */
+    private class No(val said: Said) : Exception(com.audiophileheaven.video.core.Lang.inEnglish { "$said" })
+
+    private fun no(id: Int): kotlin.Nothing = throw No(Said(id))
+
     private fun claim(o: OwnSound, d: UsbDevice, name: String, key: String, level: Double, gentle: Double, stood: Double): Held {
-        val c = um?.openDevice(d) ?: error("Android does not open it")
+        val c = um?.openDevice(d) ?: no(R.string.usb_why_not_open)
         val claimed = ArrayList<UsbInterface>()
         try {
-            val cfg = active(c, d) ?: error("its settings cannot be read")
+            val cfg = active(c, d) ?: no(R.string.usb_why_settings)
             val audio = (0 until cfg.interfaceCount).map(cfg::getInterface).filter { it.interfaceClass == UsbConstants.USB_CLASS_AUDIO }
             // what the driver needs, and every other audio control beside it: Android makes one sound card of the whole device and
             // brings it back only when all of it is free (learned by the music app)
-            val need = o.interfaces(c.rawDescriptors ?: error("it does not say what it is"), cfg.id)?.map { it.toInt() and 0xff }.orEmpty()
+            val need = o.interfaces(c.rawDescriptors ?: no(R.string.usb_why_silent), cfg.id)?.map { it.toInt() and 0xff }.orEmpty()
             val take = need.mapNotNull { id -> audio.filter { it.id == id }.let { a -> a.firstOrNull { it.alternateSetting == 0 } ?: a.firstOrNull() } }
-            if (take.size < 2 || take.size < need.size) error("nothing on it plays sound for our driver")
+            if (take.size < 2 || take.size < need.size) no(R.string.usb_why_nothing)
             for (f in take + audio.filter { it.interfaceSubclass == 1 && it.id !in need }.distinctBy { it.id }) {
-                if (!c.claimInterface(f, true)) error("Android does not let go of it")
+                if (!c.claimInterface(f, true)) no(R.string.usb_why_held)
                 claimed += f
             }
             levels.edit().putString(HELD, d.deviceName).commit()
@@ -429,9 +460,17 @@ class OwnDriver(private val app: Application, private val player: Player, privat
     }
 
     /** Back to Android: the film waits until Android has its sound card again, else its next words came from the speaker. [why]: a sentence. */
-    private suspend fun giveBack(why: String = "") {
+    private suspend fun giveBack(why: Said? = null) {
         val h = held ?: return
         val o = sound ?: return
+        leaving = true
+        try { bringBack(h, o, why) } finally { leaving = false }
+    }
+
+    private suspend fun bringBack(h: Held, o: OwnSound, why: Said?) {
+        // (from this moment on whatever plays next may play at Android's level, whenever that is: another film, another core, after a pause of any length. It begins where ours stood.
+        // Once the DAC is ours again this is taken back: [take])
+        player.gently(Loud.below(Loud.db(shown), androidAtMost()))
         val going = goOn || !player.core.state.value.paused
         goOn = false
         if (!player.core.state.value.paused) player.core.setPaused(true)
@@ -457,8 +496,8 @@ class OwnDriver(private val app: Application, private val player: Player, privat
         if (player.playing.value.item == null) return
         if (!player.focus.mine || calling()) return player.gently()
         // (only laid down for a while, the switch still on: nothing to say)
-        if (resting && player.settings.value.ownDriver && why.isEmpty()) return player.gently()
-        androidNow(if (there) why else "Android has not taken ${h.name} back yet.", going)
+        if (resting && player.settings.value.ownDriver && why == null) return player.gently()
+        androidNow(if (there) why else Said(R.string.usb_said_not_back, h.name), going)
     }
 
     /** It refuses this film, or stopped in the middle: Android's way, and it is said. */
@@ -467,8 +506,8 @@ class OwnDriver(private val app: Application, private val player: Player, privat
         Log.w(TAG, "given up: $why")
         scope.launch {
             gate.withLock {
-                giveBack("${h.name} does not play through our USB driver.")
-                _now.value = _now.value.copy(why = "it does not play through our driver")
+                giveBack(Said(R.string.usb_said_refused, h.name))
+                _now.value = _now.value.copy(why = Said(R.string.usb_why_not_ours))
             }
         }
     }
@@ -479,7 +518,7 @@ class OwnDriver(private val app: Application, private val player: Player, privat
         held = null
         goOn = false
         player.pause()
-        player.gently()
+        player.gently(Loud.below(Loud.db(shown), androidAtMost()))
         scope.launch(Dispatchers.IO) {
             sound?.giveBack()
             h.connection?.close()
@@ -487,7 +526,7 @@ class OwnDriver(private val app: Application, private val player: Player, privat
         }
         after(h)
         toAndroid()
-        player.say("${h.name} was unplugged")
+        player.say(Said(R.string.usb_said_unplugged, h.name))
     }
 
     /**
@@ -601,28 +640,28 @@ class OwnDriver(private val app: Application, private val player: Player, privat
 
     /** One line about what leaves the phone now, in plain words; never more than is known. */
     fun words(s: CoreState): String {
-        val p = _now.value.path ?: return "Ready"
+        val p = _now.value.path ?: return t(R.string.usb_ready)
         val a = s.audio
-        val form = "${kHz(p.rate)}, ${p.bits} bit"
+        val form = t(R.string.usb_form, kHz(p.rate), p.bits)
         val made = ArrayList<String>()
-        if (s.speed != 1f) made += "at ${Player.speedWord(s.speed)}"
-        if (a != null && a.channels > p.channels) made += "${a.channels} channels folded to ${p.channels}"
-        if (a != null && a.rate > 0 && a.rate != p.rate) made += "${kHz(a.rate)} made ${kHz(p.rate)}"
-        if (p.deeper) made += "rounded to ${p.bits} bit"
-        if (p.db < 0) made += "volume by the app"
-        if (!player.undimmed) made += "lowered for a moment"
+        if (s.speed != 1f) made += t(R.string.usb_speed, Player.speedWord(s.speed))
+        if (a != null && a.channels > p.channels) made += t(R.string.usb_folded, a.channels, p.channels)
+        if (a != null && a.rate > 0 && a.rate != p.rate) made += t(R.string.usb_resampled, kHz(a.rate), kHz(p.rate))
+        if (p.deeper) made += t(R.string.usb_rounded, p.bits)
+        if (p.db < 0) made += t(R.string.usb_by_app)
+        if (!player.undimmed) made += t(R.string.usb_lowered)
         val lossless = a != null && a.codec.uppercase().let { c -> LOSSLESS.any { c.startsWith(it) } }
-        return form + when {
-            made.isNotEmpty() -> "; " + made.joinToString(", ")
-            a == null -> ""
-            lossless && p.whole && p.checked -> ", untouched"
-            lossless -> ""
+        return when {
+            made.isNotEmpty() -> t(R.string.usb_line, form, listed(made))
+            a == null -> form
+            lossless && p.whole && p.checked -> t(R.string.list_and, form, t(R.string.usb_untouched))
+            lossless -> form
             // (a lossy film has no whole numbers to keep: nothing is claimed)
-            else -> "; decoded from ${a.codec}" + if (p.bits < 24) ", rounded to ${p.bits} bit" else ""
+            else -> t(R.string.usb_line, form, listed(listOfNotNull(t(R.string.usb_decoded, a.codec), if (p.bits < 24) t(R.string.usb_rounded, p.bits) else null)))
         }
     }
 
-    private fun kHz(r: Int) = (if (r % 1000 == 0) (r / 1000).toString() else "%.1f".format(java.util.Locale.ROOT, r / 1000.0)) + " kHz"
+    private fun kHz(r: Int) = (if (r % 1000 == 0) (r / 1000).toString() else dec(r / 1000.0, 1)) + " kHz"
 
     // ---- which device ----
 
@@ -630,7 +669,11 @@ class OwnDriver(private val app: Application, private val player: Player, privat
         (0 until d.interfaceCount).map(d::getInterface).any { f -> f.interfaceClass == UsbConstants.USB_CLASS_AUDIO && f.interfaceSubclass == 2 && (0 until f.endpointCount).map(f::getEndpoint).any { it.direction == UsbConstants.USB_DIR_OUT } }
     }
 
-    private fun nameOf(d: UsbDevice) = d.productName?.trim().orEmpty().ifEmpty { d.manufacturerName?.trim().orEmpty() }.ifEmpty { "USB DAC" }
+    /** What it says of itself, or nothing. */
+    private fun plain(d: UsbDevice) = d.productName?.trim().orEmpty().ifEmpty { d.manufacturerName?.trim().orEmpty() }
+
+    /** To be shown, never to be kept: a DAC without a name is called so in the app's language. */
+    private fun nameOf(d: UsbDevice) = plain(d).ifEmpty { t(R.string.usb_dac) }
 
     private fun active(c: UsbDeviceConnection, d: UsbDevice): UsbConfiguration? {
         val all = (0 until d.configurationCount).map(d::getConfiguration)
@@ -652,10 +695,12 @@ class OwnDriver(private val app: Application, private val player: Player, privat
 
     /** A real DAC takes its time to go back to Android: so many milliseconds, as a test. */
     var slowForTest = 0L
+    /** The same for taking it. */
+    var slowTakeForTest = 0L
 
     fun pretendDo(path: String?) = sound?.pretendDo(path?.toByteArray()) ?: -9
 
-    fun forTest() = _now.value.let { "lowered=${"%.3f".format(java.util.Locale.ROOT, player.lowered)} visible=${player.visible} resting=$resting mine=${player.focus.mine} own=${it.ours} dac=${it.dac} why=${it.why} words=${words(player.core.state.value)}" } + " " + told().filterKeys { it in setOf("level", "db", "goal", "stood", "queued", "played", "underruns", "dry", "errors", "failed") }.entries.joinToString(" ") { "own.${it.key}=${it.value}" }
+    fun forTest() = _now.value.let { "lowered=${"%.3f".format(java.util.Locale.ROOT, player.lowered)} visible=${player.visible} resting=$resting taking=${taking.isNotEmpty()} leaving=$leaving mine=${player.focus.mine} own=${it.ours} dac=${it.dac} why=${it.why} words=${words(player.core.state.value)}" } + " " + told().filterKeys { it in setOf("level", "db", "goal", "stood", "queued", "played", "underruns", "dry", "errors", "failed") }.entries.joinToString(" ") { "own.${it.key}=${it.value}" }
 
     companion object {
         private const val TAG = "ahv-own"

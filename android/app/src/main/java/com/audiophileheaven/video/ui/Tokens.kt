@@ -7,10 +7,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.intl.LocaleList
+import com.audiophileheaven.video.core.Lang
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -87,11 +90,26 @@ object Type {
     val mono = TextStyle(fontFamily = Mono, fontSize = 11.5.sp, lineHeight = 16.sp, fontFeatureSettings = "tnum")
 }
 
+/** The letters of the language the app speaks: Japanese and Chinese write the same sign in different shapes, and the font chooses by this. English leaves it to the phone. */
+fun TextStyle.spoken(): TextStyle = Lang.now.tag.let {
+    when (it) {
+        Lang.ENGLISH -> this
+        // (no line begins with a sign that belongs to the one before it, and words stay whole where Android knows how: for Japanese from 13 on)
+        "ja", "ko" -> copy(localeList = LocaleList(it), lineBreak = LineBreak(LineBreak.Strategy.HighQuality, LineBreak.Strictness.Strict, LineBreak.WordBreak.Phrase))
+        "zh-Hans", "zh-Hant" -> copy(localeList = LocaleList(it), lineBreak = LineBreak(LineBreak.Strategy.HighQuality, LineBreak.Strictness.Strict, LineBreak.WordBreak.Default))
+        else -> copy(localeList = LocaleList(it))
+    }
+}
+
 @Composable
 fun Txt(
     text: String, style: TextStyle, color: Color = Tok.text, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE,
     align: TextAlign = TextAlign.Unspecified, middle: Boolean = false,
-) = BasicText(
-    text, modifier, style.copy(color = color, textAlign = align),
-    overflow = if (middle && maxLines == 1) TextOverflow.StartEllipsis else TextOverflow.Ellipsis, maxLines = maxLines,
-)
+) {
+    val seen = Seen.mark()?.also { it.text = text; it.ghost = color.alpha < 0.01f }
+    BasicText(
+        text, with(Seen) { modifier.seen(seen) }, style.spoken().copy(color = color, textAlign = align),
+        onTextLayout = if (seen == null) null else ({ seen.laid = it }),
+        overflow = if (middle && maxLines == 1) TextOverflow.StartEllipsis else TextOverflow.Ellipsis, maxLines = maxLines,
+    )
+}

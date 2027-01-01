@@ -1,0 +1,547 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Notes and the English stand in ../values/strings.xml; tools/texts.py helps to write and check this file. -->
+<resources>
+
+    <!-- ==== common ==== -->
+    <string name="on">開</string>
+    <string name="off">關</string>
+    <string name="opened">已展開</string>
+    <string name="back">返回</string>
+    <string name="close">關閉</string>
+    <string name="play">播放</string>
+    <string name="pause">暫停</string>
+    <string name="video_previous">上一部影片</string>
+    <string name="video_next">下一部影片</string>
+    <string name="percent">%1$d%%</string>
+    <string name="size_gb">%1$s GB</string>
+    <string name="size_mb">%1$s MB</string>
+    <string name="size_kb">%1$s kB</string>
+    <string name="with_note">%1$s（%2$s）</string>
+    <string name="list_and">%1$s，%2$s</string>
+    <string name="list_or">%1$s 或 %2$s</string>
+    <plurals name="hours">
+        <item quantity="other">%1$d 小時</item>
+    </plurals>
+    <plurals name="minutes">
+        <item quantity="other">%1$d 分鐘</item>
+    </plurals>
+    <plurals name="seconds">
+        <item quantity="other">%1$d 秒</item>
+    </plurals>
+    <string name="seconds_short">%1$s 秒</string>
+    <string name="time_join">%1$s %2$s</string>
+    <plurals name="videos">
+        <item quantity="other">%1$d 部影片</item>
+    </plurals>
+    <string name="settings">設定</string>
+    <string name="add_folder">加入資料夾</string>
+    <string name="video_unnamed">影片</string>
+
+    <!-- ==== library ==== -->
+    <string name="library_title">影片</string>
+    <string name="library_search">搜尋</string>
+    <string name="library_search_close">關閉搜尋</string>
+    <string name="library_search_hint">名稱或資料夾</string>
+    <string name="library_search_field">搜尋你的影片</string>
+    <string name="library_search_clear">清除</string>
+    <string name="library_all_folders">所有資料夾</string>
+    <string name="library_open_file">開啟檔案</string>
+    <string name="library_choose_none">取消全部選取</string>
+    <string name="library_play_list">播放 %1$s</string>
+    <string name="library_number">你清單裡的第 %1$d 部</string>
+    <string name="library_not_chosen">不在你的清單裡</string>
+    <string name="library_begin_list">從這部影片開始建立清單</string>
+    <string name="library_watched_to">上次看到 %1$s</string>
+    <string name="library_continue">繼續觀看</string>
+    <string name="library_left">剩餘 %1$s</string>
+    <string name="library_left_spoken">剩餘 %1$s</string>
+    <string name="library_order">排序：%1$s</string>
+    <string name="order_name">名稱</string>
+    <string name="order_newest">最新</string>
+    <string name="order_oldest">最舊</string>
+    <string name="order_longest">最長</string>
+    <string name="order_largest">最大</string>
+    <string name="library_some">這個 App 只能看到部分影片</string>
+    <string name="library_some_hint">選取更多，或全部允許</string>
+    <string name="library_nothing">找不到「%1$s」</string>
+    <string name="library_nothing_hint">搜尋的是檔案和資料夾的名稱。</string>
+    <string name="library_empty">這裡還沒有影片</string>
+    <string name="library_empty_hint">Android 的媒體索引裡沒有影片。沒有列入的資料夾可以手動加入。</string>
+    <string name="library_empty_add_hint">記憶卡、USB 隨身碟或隱藏的資料夾</string>
+    <string name="place_card">SD 卡</string>
+    <string name="place_card_unnamed">記憶卡</string>
+    <string name="place_phone">手機儲存空間</string>
+    <string name="place_videos">影片</string>
+    <string name="place_folder">資料夾</string>
+
+    <!-- ==== ask ==== -->
+    <string name="ask_title">你的影片，就在這支手機裡</string>
+    <string name="ask_why">要列出影片，這個 App 需要讀取存放在手機裡的影片。它沒有網路存取權，所以無法把影片的任何資訊傳給任何人。</string>
+    <string name="ask_notifications">接著 Android 會再問一個關於通知的問題：鎖定畫面上的播放和暫停按鈕就在通知裡。兩項都由你決定。</string>
+    <string name="ask_show">顯示我的影片</string>
+    <string name="ask_settings">開啟 Android 設定</string>
+    <string name="ask_refused">拒絕兩次後，Android 就不會再問。請到 Android 設定的「權限」裡，允許「相片和影片」。</string>
+    <string name="ask_folder">或加入一個資料夾</string>
+    <string name="ask_folder_hint">只限你選的那個資料夾</string>
+    <string name="ask_file">或開啟一個檔案</string>
+
+    <!-- ==== player ==== -->
+    <string name="player_video">影片</string>
+    <string name="player_show_unlock">顯示解鎖按鈕</string>
+    <string name="player_toggle">顯示或隱藏控制按鈕</string>
+    <string name="player_play_pause">播放或暫停</string>
+    <string name="player_playing">播放中</string>
+    <string name="player_paused">已暫停</string>
+    <plurals name="player_back_seconds">
+        <item quantity="other">倒轉 %1$d 秒</item>
+    </plurals>
+    <plurals name="player_ahead_seconds">
+        <item quantity="other">快轉 %1$d 秒</item>
+    </plurals>
+    <string name="player_louder">調高音量</string>
+    <string name="player_quieter">調低音量</string>
+    <string name="player_brighter">畫面更亮</string>
+    <string name="player_darker">畫面更暗</string>
+    <string name="player_fast">按住時以 %1$s 速度播放</string>
+    <string name="player_fills">畫面已填滿螢幕</string>
+    <string name="player_whole">顯示完整畫面</string>
+    <string name="player_library">回到影片庫</string>
+    <string name="player_video_of">第 %1$d 部影片，共 %2$d 部</string>
+    <string name="player_resumed">從 %1$s 繼續播放</string>
+    <string name="player_start_over">從頭播放</string>
+    <string name="player_chapter_of">%1$d / %2$d</string>
+    <string name="player_position">播放位置</string>
+    <string name="player_beginning">開頭</string>
+    <string name="player_position_of">%1$s，全長 %2$s</string>
+    <string name="player_length">全長 %1$s</string>
+    <string name="player_left">剩餘 %1$s</string>
+    <string name="player_at">目前播放到 %1$s</string>
+    <string name="player_shuffle">隨機播放</string>
+    <string name="player_repeat">重複播放清單</string>
+    <string name="player_turn">旋轉畫面</string>
+    <string name="player_mute">靜音</string>
+    <string name="player_unmute">取消靜音</string>
+    <string name="player_muted">已靜音</string>
+    <string name="player_volume">音量</string>
+    <string name="player_volume_percent">百分之 %1$d</string>
+    <string name="player_unlock">解鎖</string>
+    <string name="player_unlock_spoken">解鎖控制按鈕</string>
+    <string name="player_sound_only">只有聲音</string>
+    <string name="player_cannot">這部影片無法在這裡播放</string>
+    <string name="player_sound_goes_on">%1$s聲音會繼續播放。</string>
+
+    <!-- ==== card ==== -->
+    <string name="card_opening">開啟中…</string>
+    <string name="card_none">無</string>
+    <string name="card_video">影像</string>
+    <string name="card_decoder">解碼器</string>
+    <string name="card_sound">聲音</string>
+    <string name="card_output">輸出</string>
+    <string name="card_motion">流暢動態</string>
+    <string name="card_render">影格</string>
+    <string name="card_colours">%1$s：色彩不正確</string>
+    <string name="card_hardware">硬體</string>
+    <string name="card_software">軟體</string>
+    <string name="card_mixer">Android 混音器</string>
+    <string name="card_bits">%1$d 位元</string>
+    <string name="card_mono">單聲道</string>
+    <string name="card_stereo">立體聲</string>
+    <plurals name="card_channels">
+        <item quantity="other">%1$d 聲道</item>
+    </plurals>
+    <string name="card_enlarged">以 %1$s 倍大小顯示</string>
+    <string name="card_counts">已顯示 %1$d，掉格 %2$d</string>
+    <string name="card_core">%1$s 核心</string>
+    <string name="card_straight">直接輸出到螢幕</string>
+    <string name="note_softened">交錯橫紋已柔化</string>
+    <string name="note_removed">交錯橫紋已去除</string>
+    <string name="note_hardware_failed">硬體解碼器無法運作</string>
+    <string name="note_decoder_failed">另一個解碼器無法運作</string>
+    <string name="note_television_once">電視，每格只顯示一次</string>
+    <string name="note_film_once">電影，每格只顯示一次</string>
+    <string name="note_television">電視</string>
+    <string name="note_film">電影</string>
+
+    <!-- ==== sound ==== -->
+    <string name="sound_title">聲音</string>
+    <string name="sound_track">音軌</string>
+    <string name="track_number">第 %1$d 軌</string>
+    <string name="sound_none">這個檔案沒有聲音</string>
+    <string name="sound_no_decoder">這支手機沒有對應的解碼器</string>
+    <string name="sound_same_next">這個資料夾接下來的影片，一開始也會用同樣的音軌</string>
+    <string name="sound_output">輸出</string>
+    <string name="sound_by_us">App 內建 USB 驅動程式：%1$s</string>
+    <string name="sound_by_android">由 Android 選擇輸出</string>
+    <string name="sound_by_android_alone">由 Android 選擇輸出。所接裝置本身的音量要在該裝置上調整：這裡最大就是 100%%</string>
+    <string name="sound_driver">App 內建 USB 驅動程式</string>
+    <string name="sound_driver_why_android">由 Android 播放聲音：%1$s</string>
+    <string name="sound_driver_off">開啟後，%1$s 會直接從這個 App 取得影片的聲音，中間完全不經過 Android。使用期間，其他 App 的聲音由手機播出</string>
+    <string name="sound_driver_waits">等待接上 USB DAC</string>
+    <string name="sound_driver_on">使用期間，其他 App 的聲音由手機播出</string>
+    <string name="sound_driver_core">這部影片由 Android 內建核心播放，用不了這個驅動程式</string>
+    <string name="sound_driver_soon">影片開始播放後啟用</string>
+    <string name="sound_driver_told">從現在起，這個 App 會自己把影片的聲音送到你的 USB DAC，中間不經過 Android。第一次使用的 DAC，音量會從比最大音量低 %1$d dB 的位置開始，之後用音量鍵調整。</string>
+    <string name="sound_dac_volume">DAC 本身的音量</string>
+    <string name="sound_dac_volume_hint">離開這個 App 後，DAC 仍會保持這個音量，其他 App 播放時也一樣。不是每台 DAC 都會照著改變</string>
+    <string name="sound_quieter">%1$s：調小</string>
+    <string name="sound_louder">%1$s：調大</string>
+    <string name="sound_lower">%1$s：調低</string>
+    <string name="sound_higher">%1$s：調高</string>
+    <string name="delay">延遲</string>
+    <string name="delay_hint_wireless">聲音和嘴型對不上時使用；會替這副耳機記住</string>
+    <string name="delay_hint_sound">適用於藍牙耳機；會替這個輸出記住</string>
+    <string name="delay_sound_earlier">這個輸出的聲音提早 %1$s</string>
+    <string name="delay_sound_later">這個輸出的聲音延後 %1$s</string>
+    <string name="delay_hint_subs">字幕太早或太晚出現時使用；只用於這部影片</string>
+    <string name="delay_subs_earlier">這部影片的字幕提早 %1$s</string>
+    <string name="delay_subs_later">這部影片的字幕延後 %1$s</string>
+    <string name="delay_earlier">%1$s提早</string>
+    <string name="delay_later">%1$s延後</string>
+    <string name="delay_value">%1$s：%2$s</string>
+    <string name="delay_value_zero">%1$s：%2$s。歸零</string>
+    <string name="choice">%1$s：%2$s</string>
+
+    <!-- ==== subs ==== -->
+    <string name="subs_title">字幕</string>
+    <string name="subs_off">關閉</string>
+    <string name="subs_in_file">檔案內含（%1$s）</string>
+    <string name="subs_in_file_pictures">檔案內含（%1$s）：圖形字幕，只有 mpv 核心能顯示</string>
+    <string name="subs_from_file">來自字幕檔（%1$s）</string>
+    <string name="subs_add">加入字幕檔…</string>
+    <string name="subs_add_hint">SRT、ASS 或 WebVTT</string>
+    <string name="subs_size">大小</string>
+    <string name="subs_smaller">較小</string>
+    <string name="subs_normal">標準</string>
+    <string name="subs_larger">較大</string>
+    <string name="subs_largest">最大</string>
+    <string name="subs_style">樣式</string>
+    <string name="subs_shadow">陰影</string>
+    <string name="subs_outline">外框</string>
+    <string name="subs_box">黑底</string>
+
+    <!-- ==== more ==== -->
+    <string name="more_title">更多</string>
+    <string name="more_speed">速度</string>
+    <string name="more_picture">畫面</string>
+    <string name="more_whole">完整</string>
+    <string name="more_filled">填滿</string>
+    <string name="more_clarity">Clarity</string>
+    <string name="more_motion">流暢動態</string>
+    <string name="more_as_filmed">原始影格</string>
+    <string name="more_brightness">亮度</string>
+    <string name="more_brightness_phone">跟隨手機</string>
+    <string name="more_brightness_phone_spoken">亮度跟隨手機</string>
+    <string name="more_part">重複播放片段</string>
+    <string name="more_part_end">在這裡結束片段</string>
+    <string name="more_part_stop">停止重複</string>
+    <string name="more_part_hint">播到起點時點一下，到終點再點一下</string>
+    <string name="more_part_begins">從 %1$s 開始</string>
+    <string name="more_part_from_to">%1$s 到 %2$s</string>
+    <string name="more_sleep">睡眠定時器</string>
+    <string name="more_sleep_off">關閉</string>
+    <string name="more_sleep_15">15 分鐘</string>
+    <string name="more_sleep_30">30 分鐘</string>
+    <string name="more_sleep_60">1 小時</string>
+    <plurals name="more_sleep_hint">
+        <item quantity="other">%1$d 分鐘後暫停，暫停前聲音會逐漸淡出</item>
+    </plurals>
+    <string name="more_sleep_end">播完這部影片就停止</string>
+    <string name="more_sleep_end_hint">開啟後，不會接著播放下一部</string>
+    <string name="more_save">儲存目前畫面</string>
+    <string name="more_save_hint">以影片的原始解析度儲存，不含控制按鈕。存到 %1$s</string>
+    <string name="pictures_folder">Pictures/%1$s</string>
+    <string name="more_info">資訊</string>
+    <string name="more_info_hint">編碼格式、解碼器、影格</string>
+    <string name="more_window">子母畫面</string>
+    <string name="more_window_hint">影片顯示在其他 App 上層</string>
+    <string name="more_lock">鎖定控制按鈕</string>
+    <string name="more_lock_hint">解鎖前，觸碰螢幕不會有反應</string>
+    <string name="chapters_title">章節</string>
+    <string name="chapter_number">第 %1$d 章</string>
+    <string name="playlist_title">播放清單</string>
+    <string name="playlist_now">正在播放</string>
+
+    <!-- ==== clarity ==== -->
+    <string name="clarity_original">原始</string>
+    <string name="clarity_original_line">畫面與檔案內容完全一致。</string>
+    <string name="clarity_clean">純淨</string>
+    <string name="clarity_clean_line">天空和暗色牆面的深淺變化平順，沒有一階一階的色帶。</string>
+    <string name="clarity_detail">細節</string>
+    <string name="clarity_detail_line">真人實景的影片放大顯示時，還原畫面細節。已包含「純淨」。</string>
+    <string name="clarity_drawn">動畫</string>
+    <string name="clarity_drawn_line">適合動畫和手繪作品：線條更俐落。已包含「純淨」。</string>
+    <string name="clarity_core">只有 mpv 核心能做到；目前由 Android 內建核心播放。</string>
+    <string name="clarity_late">這部影片對這支手機太吃力：改以「%1$s」顯示。點「%2$s」再試一次。</string>
+    <string name="clarity_warm">手機有點熱：改以「%1$s」顯示，直到下一部影片。點「%2$s」再試一次。</string>
+    <string name="clarity_saver">省電模式開啟時暫不作用。</string>
+    <string name="clarity_cannot">這支手機的繪圖晶片不支援：改以「%1$s」顯示。</string>
+    <string name="clarity_small">這部影片目前以 %1$s 倍大小顯示，要放大到 1.3 倍才會作用。現在以「純淨」顯示。</string>
+    <string name="clarity_cost_others">其他選項對手機的負擔較大：手機會比較熱，也比較耗電。</string>
+    <string name="clarity_cost">這對手機的負擔較大，手機會比較熱，也比較耗電。</string>
+    <string name="clarity_missing_1">不提供「%1$s」：這支手機的繪圖晶片不支援。</string>
+    <string name="clarity_missing_2">不提供「%1$s」和「%2$s」：這支手機的繪圖晶片不支援。</string>
+    <string name="clarity_missing_3">不提供「%1$s」、「%2$s」和「%3$s」：這支手機的繪圖晶片不支援。</string>
+    <string name="clarity_said_late">這部影片用「%1$s」對手機太吃力：改用「%2$s」</string>
+    <string name="clarity_said_beside">「%1$s」和流暢動態一起用太吃力：改用「%2$s」</string>
+    <string name="clarity_said_warm">手機開始發熱：畫面改用「%1$s」</string>
+    <string name="clarity_said_saver">省電模式開啟期間，畫面維持「原始」</string>
+    <string name="clarity_said_cannot">這支手機的繪圖晶片不支援「%1$s」：改用「%2$s」</string>
+    <string name="clarity_getting_ready">正在準備「%1$s」：第一次需要一點時間</string>
+
+    <!-- ==== motion ==== -->
+    <string name="motion_filmed_line">影片本身的影格，每一格都準時出現。</string>
+    <string name="motion_core">只有 mpv 核心能做到；目前由 Android 內建核心播放。</string>
+    <string name="motion_cannot">這支手機的繪圖晶片做不到：%1$s。</string>
+    <string name="motion_why_es">需要 OpenGL ES 3.1，這支手機是 %1$s</string>
+    <string name="motion_why_none_came">沒有產生中間的影格</string>
+    <string name="motion_why_loses">繪圖驅動程式會漏掉動作</string>
+    <string name="motion_why_raw">%1$s</string>
+    <string name="motion_warm">手機有點熱：%1$s，直到降溫為止。</string>
+    <string name="motion_late">維持原始影格：這部影片對這支手機太吃力。點「%1$s」再試一次。</string>
+    <string name="motion_words">暫不作用：這些字幕是畫面的一部分，會跟著變形。</string>
+    <string name="motion_enough">這部影片本身已有每秒 %1$d 格：不再加入影格。</string>
+    <string name="motion_less">已加入新影格，每秒 %1$d 格：再多就太吃力了。點「%2$s」再試一次。</string>
+    <string name="motion_less_smaller">已加入新影格，每秒 %1$d 格，解析度較低：再多就太吃力了。點「%2$s」再試一次。</string>
+    <string name="motion_warming">準備中。第一次需要幾秒鐘。</string>
+    <string name="motion_screen">在影片本身的影格之間加入新影格，每秒 %1$d 格：這個螢幕目前最多只能顯示這麼多。</string>
+    <string name="motion_runs">在影片本身的影格之間加入新影格，每秒 %1$d 格：動作更流暢。</string>
+    <string name="motion_runs_smaller">在影片本身的影格之間加入新影格，每秒 %1$d 格，解析度較低：動作更流暢。</string>
+    <string name="motion_now_filmed">維持原始影格</string>
+    <string name="motion_now_rate">以每秒 %1$d 格顯示</string>
+    <string name="motion_now_rate_smaller">以每秒 %1$d 格、較低解析度顯示</string>
+    <string name="motion_said_late">這部影片用流暢動態對手機太吃力：現在%1$s</string>
+    <string name="motion_said_warm">手機開始發熱：影片現在%1$s</string>
+    <string name="motion_said_saver">省電模式開啟期間，影片維持原始影格</string>
+    <string name="motion_said_rests">流暢動態對這部影片暫不作用：之前對這支手機太吃力。到「更多」的「流暢動態」點「%1$s」再試一次</string>
+    <string name="motion_said_ended">啟動流暢動態時，App 意外結束。流暢動態現在已關閉，這支手機上暫時不提供</string>
+    <string name="motion_card_core">原始影格：Android 內建核心</string>
+    <string name="motion_card_cannot">原始影格：這支手機不支援</string>
+    <string name="motion_card_saver">原始影格：省電模式</string>
+    <string name="motion_card_warm">原始影格：手機有點熱</string>
+    <string name="motion_card_late">原始影格：手機跑不動</string>
+    <string name="motion_card_words">原始影格：字幕畫在畫面裡</string>
+    <string name="motion_card_warming">準備中</string>
+    <string name="motion_card_enough">原始影格：本身已有 %1$d 格</string>
+    <string name="motion_card_begins">開始作用</string>
+    <string name="motion_card_made">每秒 %1$d / %2$d 格</string>
+    <string name="motion_card_smaller">每秒 %1$d / %2$d 格，解析度較低</string>
+    <string name="motion_card_blended">%1$d / %2$d 格，%3$d%% 為疊合</string>
+
+    <!-- ==== comb ==== -->
+    <string name="comb_title">去交錯</string>
+    <string name="comb_automatic">自動</string>
+    <string name="comb_off">關閉</string>
+    <string name="comb_television">電視</string>
+    <string name="comb_film">電影</string>
+    <string name="comb_swap">對調奇偶線</string>
+    <string name="comb_looking">正在檢查這部影片的幾個影格，看有沒有交錯橫紋。</string>
+    <string name="comb_nothing">不需處理：這部影片沒有交錯橫紋。</string>
+    <string name="comb_unread">無法檢查這部影片的影格，依檔案的標示顯示。</string>
+    <string name="comb_off_line">已關閉：依檔案原樣顯示。</string>
+    <string name="comb_off_all">已在「設定」中對所有影片關閉。這裡的選擇只用於這部影片。</string>
+    <string name="comb_off_lines">已關閉，但這部影片有交錯橫紋。選「自動」就會去除。</string>
+    <string name="comb_found">檢查結果：%1$s。</string>
+    <string name="comb_does">%1$s。動作會抖動嗎？點「對調奇偶線」。</string>
+    <string name="comb_does_none">沒有交錯橫紋</string>
+    <string name="comb_does_television">電視，每秒 %1$d 格拆成 %2$d 格顯示</string>
+    <string name="comb_does_television_two">電視，每格拆成兩格顯示</string>
+    <string name="comb_does_film">電影，每秒 %1$d 格還原成 %2$d 格顯示</string>
+    <string name="comb_does_film_halves">電影，拆開的兩半已合回整格</string>
+    <string name="comb_mixed_film">部分是電影。目前：%1$s。</string>
+    <string name="comb_mixed_television">部分是電視。目前：%1$s。</string>
+    <string name="comb_mixed_film_television">部分是電影，部分是電視。目前：%1$s。</string>
+    <string name="comb_mixed_television_film">部分是電視，部分是電影。目前：%1$s。</string>
+    <string name="comb_light">對這支手機太吃力：改為每秒 %1$d 格，仍然沒有交錯橫紋。點「%2$s」再試一次。</string>
+    <string name="comb_light_one">對這支手機太吃力：改為每格只顯示一次，仍然沒有交錯橫紋。點「%1$s」再試一次。</string>
+    <string name="comb_said">去交錯：%1$s</string>
+    <string name="comb_said_off">關閉</string>
+    <string name="comb_said_automatic">自動</string>
+    <string name="comb_said_nothing">自動，這裡不需處理</string>
+    <string name="comb_said_slow">每秒 %1$d 格對這支手機太吃力：改為 %2$d 格</string>
+    <string name="comb_said_slow_film">把影格的兩半合回整格對這支手機太吃力：改用較省力的方式</string>
+
+    <!-- ==== usb ==== -->
+    <string name="usb_dac">USB DAC</string>
+    <string name="usb_ready">已就緒</string>
+    <string name="usb_form">%1$s，%2$d 位元</string>
+    <string name="usb_line">%1$s；%2$s</string>
+    <string name="usb_untouched">未經更動</string>
+    <string name="usb_speed">以 %1$s 速度播放</string>
+    <string name="usb_folded">%1$d 聲道混成 %2$d 聲道</string>
+    <string name="usb_resampled">%1$s 轉為 %2$s</string>
+    <string name="usb_rounded">捨入為 %1$d 位元</string>
+    <string name="usb_by_app">音量由 App 調整</string>
+    <string name="usb_lowered">音量暫時調低</string>
+    <string name="usb_decoded">解碼自 %1$s</string>
+    <string name="usb_why_refused">你沒有允許使用 DAC。把這個開關關掉再打開，就會再問你一次</string>
+    <string name="usb_why_not_open">Android 沒有開啟這台 DAC</string>
+    <string name="usb_why_settings">讀不到 DAC 的設定</string>
+    <string name="usb_why_silent">DAC 沒有說明自己是什麼裝置</string>
+    <string name="usb_why_nothing">DAC 上沒有 App 內建驅動程式能用的播放介面</string>
+    <string name="usb_why_held">Android 仍占用這台 DAC</string>
+    <string name="usb_why_not_ours">DAC 無法透過 App 內建驅動程式播放</string>
+    <string name="usb_why_raw">%1$s</string>
+    <string name="usb_said_refused">%1$s 無法透過 App 內建的 USB 驅動程式播放。</string>
+    <string name="usb_said_could_not">App 內建的 USB 驅動程式無法接管 %1$s。</string>
+    <string name="usb_said_not_back">Android 還沒有接回 %1$s。</string>
+    <string name="usb_said_android">現在由 Android 播放聲音，使用 Android 自己的音量。</string>
+    <string name="usb_said_android_paused">現在由 Android 播放聲音，使用 Android 自己的音量。按下播放就會繼續。</string>
+    <string name="sentences">%1$s%2$s</string>
+    <string name="usb_said_unplugged">%1$s 已拔除</string>
+
+    <!-- ==== output ==== -->
+    <string name="output_phone">這支手機</string>
+    <string name="output_speaker">手機喇叭</string>
+    <string name="output_wired">有線耳機</string>
+    <string name="output_tv">電視或擴大機</string>
+    <string name="output_other">其他輸出</string>
+
+    <!-- ==== say ==== -->
+    <string name="say_both">%1$s。%2$s</string>
+    <string name="say_speed">速度 %1$s</string>
+    <string name="say_sound_sync">聲音已同步</string>
+    <string name="say_sound_earlier">聲音提早 %1$s</string>
+    <string name="say_sound_later">聲音延後 %1$s</string>
+    <string name="say_subs_earlier">字幕提早 %1$s</string>
+    <string name="say_subs_later">字幕延後 %1$s</string>
+    <string name="say_subs_sync">字幕恢復原本的時間軸</string>
+    <string name="say_subs_added">字幕：%1$s</string>
+    <string name="say_list_one">清單裡只有這部影片</string>
+    <string name="say_list_last">這是清單的最後一部影片</string>
+    <string name="say_list_first">這是清單的第一部影片</string>
+    <string name="say_shuffled">已改為隨機播放</string>
+    <string name="say_in_order">已恢復依序播放</string>
+    <string name="say_repeat_on">清單播完後會從頭開始</string>
+    <string name="say_repeat_off">播完最後一部影片就停止</string>
+    <string name="say_no_seek">這部影片由另一個 App 一段一段傳來，無法跳到其他位置</string>
+    <string name="say_seek_slow">在這個檔案裡跳到 %1$s 太花時間。從 %2$s 繼續播放</string>
+    <string name="say_seek_failed">這個檔案無法跳到 %1$s。從 %2$s 繼續播放</string>
+    <string name="say_seek_start">在這個檔案裡跳到 %1$s 太花時間。從頭開始播放</string>
+    <string name="say_part_begins">片段從 %1$s 開始</string>
+    <string name="say_part_over">影片繼續往下播放</string>
+    <string name="say_part_short">片段至少要半秒</string>
+    <string name="say_part_repeats">%1$s 到 %2$s，不斷重複</string>
+    <string name="say_sleep_off">睡眠定時器已關閉</string>
+    <string name="say_sleep_paused">睡眠定時器時間到，已暫停</string>
+    <string name="say_picture_saved">畫面已存到 %1$s</string>
+    <string name="say_picture_failed">無法儲存畫面</string>
+    <string name="say_picture_none">沒有可以儲存的畫面</string>
+    <string name="say_picture_graphics">這支手機的繪圖晶片無法提供畫面</string>
+    <string name="say_no_window">Android 目前不允許這個 App 使用子母畫面</string>
+    <string name="say_no_picker">這部裝置沒有可以選擇檔案的 App</string>
+    <string name="say_no_browser">這部裝置沒有瀏覽器</string>
+    <string name="say_sound_held">另一個 App 正在占用聲音（在通話嗎？）。等它結束後再試一次。</string>
+    <string name="say_volume_held">Android 目前把音量固定在 0</string>
+    <string name="say_volume_there">%1$s：這裡最大就是 100%%。它本身的音量要在那台裝置上調整</string>
+    <string name="say_places_forgotten">已清除所有觀看進度</string>
+    <string name="say_dolby_colours">這部影片是為 Dolby Vision 螢幕製作的（profile 5），在這裡無法正確顯示色彩</string>
+    <string name="say_dolby_core">這部影片是為 Dolby Vision 螢幕製作的（profile 5）。Android 內建核心顯示的色彩不正確：請到「設定」的「播放核心」選「自動」</string>
+    <string name="say_dolby_heavy">對這支手機太吃力：這部影片會掉格。它是為 Dolby Vision 製作的，所以解碼時不使用手機本身的晶片</string>
+
+    <!-- ==== error ==== -->
+    <string name="error_gone">這個檔案已經不在了，或是這個 App 沒有讀取權限。</string>
+    <string name="error_right">這個 App 不能讀取這個檔案。請從原本的 App 再開啟一次。</string>
+    <string name="error_nothing_phone">這個檔案裡沒有這支手機能讀取的畫面或聲音。</string>
+    <string name="error_kind_phone">這支手機無法讀取這種檔案。</string>
+    <string name="error_open">無法開啟這個檔案。</string>
+    <string name="error_sound_unread">這支手機無法讀取這個檔案的聲音。影片照常播放，但沒有聲音。</string>
+    <string name="error_sound_decoder">這支手機沒有 %1$s 的解碼器。影片照常播放，但沒有聲音。</string>
+    <string name="error_picture_unread">這支手機無法讀取這個檔案的畫面。</string>
+    <string name="error_picture_decoder">這支手機沒有 %1$s 影像的解碼器。</string>
+    <string name="error_picture_decoders">這支手機沒有能用的 %1$s 影像解碼器。</string>
+    <string name="error_sound_play">無法播放聲音（%1$s）。</string>
+    <string name="error_no_picture">這個檔案沒有畫面。</string>
+    <string name="error_picture_here">這裡無法解碼這個畫面。</string>
+    <string name="error_kind">這不是影片，或是這個播放器不認得的格式。</string>
+    <string name="error_nothing">這個檔案裡沒有可以播放的畫面或聲音。</string>
+    <string name="error_sound">無法播放這個檔案的聲音。</string>
+
+    <!-- ==== settings ==== -->
+    <string name="set_playing">播放</string>
+    <string name="set_resume">從上次停下的地方繼續</string>
+    <string name="set_resume_hint">「長影片」是指 20 分鐘以上的影片。從「繼續觀看」開啟的影片，一律會接著播放。</string>
+    <string name="resume_off">從不</string>
+    <string name="resume_long">長影片</string>
+    <string name="resume_always">一律</string>
+    <string name="set_double_tap">點兩下側邊跳轉</string>
+    <string name="set_turning">螢幕方向</string>
+    <string name="set_turning_hint">選「跟隨影片」時，橫式影片橫放，直式影片直放。按鈕列的最後一個按鈕可以手動旋轉畫面。</string>
+    <string name="turning_video">跟隨影片</string>
+    <string name="turning_phone">跟隨手機</string>
+    <string name="turning_wide">橫向</string>
+    <string name="set_leaving">離開時</string>
+    <string name="set_leaving_video">影片正在播放時</string>
+    <string name="leaving_window">子母畫面</string>
+    <string name="leaving_sound">只播聲音</string>
+    <string name="leaving_pause">暫停</string>
+    <string name="set_screen_off">關閉螢幕後繼續播放聲音</string>
+    <string name="set_screen_off_hint">控制按鈕會顯示在鎖定畫面上</string>
+    <string name="set_comb_hint">找出並去除舊電視節目、DVD 和攝影機影片的交錯橫紋，一般影片不會更動。只想調整一部影片：播放時打開「更多」</string>
+    <string name="set_folders">資料夾</string>
+    <string name="set_folders_hint">Android 會自動列出它知道的影片。在這裡加入的資料夾也會讀取，包括裡面的字幕檔。</string>
+    <string name="set_folder_remove">點一下，從影片庫移除</string>
+    <string name="set_folder_add_hint">你的影片資料夾、記憶卡或 USB 隨身碟</string>
+    <string name="set_forget">清除觀看進度</string>
+    <string name="set_forget_hint">所有影片的進度</string>
+    <string name="set_what_plays">用什麼播放</string>
+    <string name="set_safe">新 DAC 的安全音量</string>
+    <string name="set_safe_spoken">安全音量</string>
+    <string name="set_safe_hint">第一次使用的 DAC，音量會從比最大音量低這麼多的位置開始，以保護你的耳朵和耳機。適用於 App 內建的 USB 驅動程式；如果這台 DAC 之前設定過更大的音量，會先從這個安全音量開始，用三秒逐漸升到那個音量。</string>
+    <string name="set_core">播放核心</string>
+    <string name="set_core_hint">mpv 幾乎什麼檔案都能播，也支援特效字幕和 HDR。「自動」會在這支手機跟得上時使用 mpv，跟不上就改用 Android 內建核心。</string>
+    <string name="set_core_mpv">目前由 mpv 播放。</string>
+    <string name="set_core_android">目前由 Android 內建核心播放。</string>
+    <string name="set_core_only">使用 Android 內建的解碼器。這個版本沒有適用於這部裝置的 mpv 核心。</string>
+    <string name="core_automatic">自動</string>
+    <string name="core_android">Android 內建</string>
+    <string name="set_decoder">解碼器</string>
+    <string name="set_decoder_hint">「自動」會使用手機本身的晶片，晶片無法處理時就改用軟體。</string>
+    <string name="decoder_automatic">自動</string>
+    <string name="decoder_hardware">硬體</string>
+    <string name="decoder_software">軟體</string>
+    <string name="set_about">關於</string>
+    <string name="set_version">版本 %1$s。沒有網路存取權，不追蹤。</string>
+    <string name="set_privacy">隱私權政策</string>
+    <string name="set_privacy_hint">不蒐集任何資料。這支手機上保存了什麼，以及如何移除</string>
+    <string name="set_licences">授權</string>
+    <string name="set_licences_hint">這個 App 和其中開放原始碼元件的授權，以及原始碼</string>
+    <string name="set_language">語言</string>
+    <string name="set_language_phone">跟隨手機：%1$s</string>
+
+    <!-- ==== numbers ==== -->
+    <string name="numbers_title">測量數據</string>
+    <string name="numbers_copy">全部複製</string>
+    <string name="numbers_copy_hint">以文字複製，方便貼到訊息裡</string>
+    <string name="numbers_copied">已複製</string>
+    <string name="numbers_anew">重新開始</string>
+    <string name="numbers_anew_hint">清除已測量的數據</string>
+
+    <!-- ==== privacy ==== -->
+    <string name="privacy_1">這個 App 不蒐集也不分享任何資料。它沒有網路存取權，不顯示廣告，也不需要帳號。</string>
+    <string name="privacy_2">它記住的內容，例如影片的名稱和你停在哪裡，只保存在這支手機上。「設定」裡的「清除觀看進度」會移除停下的位置。解除安裝這個 App 會移除其餘內容。</string>
+    <string name="privacy_3">你從影片儲存的畫面會留在手機的 Pictures（圖片）資料夾，直到你刪除為止。</string>
+    <string name="privacy_all">到我們的網站閱讀全文</string>
+    <string name="in_browser">%1$s，在瀏覽器中開啟</string>
+
+    <!-- ==== licences ==== -->
+    <string name="lic_app">Audiophile Heaven Video Player，© 2026 Audiophile Heaven，是自由軟體：你可以依照 GNU General Public License 第 3 版（或依你的意願採用任何更新的版本）使用它、查看它的原始碼、修改它，並散布給別人。它不附帶任何擔保。Audiophile Heaven 這個名稱、標誌和 App 的圖示不在授權範圍內：修改過的版本必須使用自己的名稱、標誌和圖示。</string>
+    <string name="lic_lgpl">它依照 GNU Lesser General Public License 第 2.1 版或更新版本使用 FFmpeg、mpv、libplacebo 和 FriBidi，授權全文在下方。它們各自放在獨立的函式庫檔案裡：你可以修改它們、換上自己建置的版本，也可以拆解這個 App，以便找出這類修改中的錯誤。</string>
+    <string name="lic_offer">在你取得這個版本後的至少三年內，任何人提出要求，我們都會免費寄送完全對應的原始碼：包括 App 本身的原始碼，以及這些函式庫的完整原始碼，連同我們的修改和建置它們的指令碼，還有 libass、dav1d、FreeType、HarfBuzz、Fontconfig、libunibreak 和 libxml2 的原始碼。請寫信到 %1$s，並註明版本 %2$s。</string>
+    <string name="lic_source">App 本身的原始碼</string>
+    <string name="lic_dolby">Dolby Vision 是 Dolby Laboratories 的商標。該公司與這個 App 沒有任何關係，也沒有測試過它。</string>
+    <string name="lic_motion_name">流暢動態</string>
+    <string name="lic_gpl_row">GNU General Public License 第 3 版或更新版本，%1$s</string>
+    <string name="lic_motion">GNU General Public License 第 3 版或更新版本。其中的動作搜尋來自 Futatabi，© Steinar H. Gunderson</string>
+    <string name="lic_kotlin">Jetpack Compose, AndroidX, Kotlin, kotlinx.coroutines</string>
+    <string name="lic_lgpl_row">GNU Lesser General Public License 第 2.1 版或更新版本。放在獨立的函式庫檔案裡；如上文所述，可以索取原始碼</string>
+    <string name="lic_usb_name">USB 音訊驅動程式</string>
+    <string name="lic_usb">Audiophile Heaven 自行開發，GNU General Public License 第 3 版或更新版本，含兩個採用 MIT License 的開放原始碼元件</string>
+    <string name="lic_look">%1$s，用於 Clarity 的「%2$s」選項</string>
+    <string name="lic_look_mit">MIT License，%1$s。已為手機修改</string>
+    <string name="lic_style">類似 MIT 的授權</string>
+
+    <!-- ==== notice ==== -->
+    <string name="notice_name">播放中</string>
+    <string name="notice_hint">正在播放的影片和控制按鈕</string>
+</resources>

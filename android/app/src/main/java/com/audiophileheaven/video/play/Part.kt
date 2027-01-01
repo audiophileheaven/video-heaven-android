@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.play
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.Said
 import com.audiophileheaven.video.core.Phase
 import com.audiophileheaven.video.core.SeekTo
 import com.audiophileheaven.video.lib.Names
@@ -27,18 +29,18 @@ class Part(private val player: Player, private val scope: CoroutineScope) {
         when {
             s == null -> {
                 _now.value = Span(at)
-                player.say("The part begins at ${Names.time(at)}")
+                player.say(Said(R.string.say_part_begins, Names.time(at)))
             }
             s.to >= 0 -> {
                 clear()
-                player.say("The video plays on")
+                player.say(Said(R.string.say_part_over))
             }
             // (the end came before the beginning: they change places)
-            kotlin.math.abs(at - s.from) < LEAST -> player.say("A part is half a second or longer")
+            kotlin.math.abs(at - s.from) < LEAST -> player.say(Said(R.string.say_part_short))
             else -> {
                 _now.value = Span(minOf(at, s.from), maxOf(at, s.from))
                 again()
-                player.say("${Names.time(minOf(at, s.from))} to ${Names.time(maxOf(at, s.from))}, again and again")
+                player.say(Said(R.string.say_part_repeats, Names.time(minOf(at, s.from)), Names.time(maxOf(at, s.from))))
             }
         }
     }

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video
 
+import com.audiophileheaven.video.core.t
+import com.audiophileheaven.video.core.Said
+import com.audiophileheaven.video.core.Lang
 import android.Manifest
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
@@ -65,6 +68,7 @@ import com.audiophileheaven.video.ui.LibraryDoors
 import com.audiophileheaven.video.ui.LibraryScreen
 import com.audiophileheaven.video.ui.LocalCompositor
 import com.audiophileheaven.video.ui.LocalReducedMotion
+import com.audiophileheaven.video.ui.LocalSheet
 import com.audiophileheaven.video.ui.Motion
 import com.audiophileheaven.video.ui.Panel
 import com.audiophileheaven.video.ui.PlayerDoors
@@ -108,7 +112,7 @@ class MainActivity : ComponentActivity() {
             open()
         } catch (e: android.content.ActivityNotFoundException) {
             asks = false
-            android.widget.Toast.makeText(this, "This device has no app for choosing files", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(this, t(R.string.say_no_picker), android.widget.Toast.LENGTH_LONG).show()
         }
     }
 
@@ -165,6 +169,13 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.DEBUG && i != null) {
             // for the emulator tests: a decoder that "breaks", controls that stay
             i.getStringExtra("break")?.let { Decoders.breakPrefix = it }
+            i.getStringExtra("language")?.let { player.language.choose(if (it == "phone") "" else it) }
+            // (a text by its name, as "say_part_repeats|1:02|1:30": at the top as a message, or in the window that says why a video cannot play)
+            i.getStringExtra("say")?.let { player.say(textForTest(it)) }
+            i.getStringExtra("wrong")?.let { ui.wrongForTest = if (it == "off") null else textForTest(it) }
+            i.getStringExtra("panel")?.let { p -> ui.panel = Panel.entries.firstOrNull { it.name == p }; ui.wake() }
+            if (i.hasExtra("settings")) settingsOpen = i.getBooleanExtra("settings", false)
+            if (i.hasExtra("lock")) { ui.locked = i.getBooleanExtra("lock", false); ui.lockShown = ui.locked }
             if (i.hasExtra("speed")) player.setSpeed(i.getFloatExtra("speed", 1f))
             if (i.hasExtra("stubborn")) player.stubborn = i.getBooleanExtra("stubborn", false)
             if (i.hasExtra("motion")) player.pickMotion(i.getIntExtra("motion", 0))
@@ -187,6 +198,7 @@ class MainActivity : ComponentActivity() {
             i.getStringExtra("pretend")?.let { player.own.pretend(it != "off", when (it) { "small" -> 0; "refuses" -> 2; else -> 1 }, i.getIntExtra("stands", 0).toDouble()) }
             if (i.hasExtra("own")) player.settings.change { it.copy(ownDriver = i.getBooleanExtra("own", false)) }
             if (i.hasExtra("level")) player.own.setLevel(i.getIntExtra("level", 50) / 100f)
+            if (i.hasExtra("slowtake")) player.own.slowTakeForTest = i.getIntExtra("slowtake", 0).toLong()
             if (i.hasExtra("slowback")) player.own.slowForTest = i.getIntExtra("slowback", 0).toLong()
             i.getStringExtra("dac")?.let { android.util.Log.i("ahv-own", "test: ${player.own.pretendDo(it.takeIf { w -> w != "unplug" })}") }
             // (what a screen says of itself need not be what it takes: DeX's monitor says 60 while the beat is the phone's own panel's)
@@ -197,6 +209,8 @@ class MainActivity : ComponentActivity() {
             i.getStringExtra("volume")?.let { player.pretendForTest(if (it == "off") "" else it) }
             i.getStringExtra("mpvlog")?.let(player::mpvLogForTest)
             if (i.hasExtra("paused")) player.core.setPaused(i.getBooleanExtra("paused", true))
+            // (the film closed as the key in the bar does it, the app stays)
+            if (i.getBooleanExtra("close", false)) player.close()
             if (i.hasExtra("card")) player.settings.change { it.copy(card = i.getBooleanExtra("card", false)) }
             i.getStringExtra("clarity")?.let { player.pickClarity(com.audiophileheaven.video.core.Clarity.valueOf(it)) }
             if (i.hasExtra("seek")) player.core.seek(i.getIntExtra("seek", 0).toLong(), com.audiophileheaven.video.core.SeekTo.EXACT)
@@ -207,6 +221,9 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_SEND -> @Suppress("DEPRECATION") (if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else i.getParcelableExtra(Intent.EXTRA_STREAM))?.let { openUri(it, keep = false) }
         }
     }
+
+    @android.annotation.SuppressLint("DiscouragedApi")
+    private fun textForTest(w: String) = w.split('|').let { p -> Said(resources.getIdentifier(p[0], "string", packageName), *p.drop(1).map<String, Any> { it.toIntOrNull() ?: it }.toTypedArray()) }
 
     private fun openUri(u: Uri, keep: Boolean) {
         // (sent while the settings are open: the video is what is wanted now)
@@ -220,7 +237,7 @@ class MainActivity : ComponentActivity() {
         if (u.scheme == "content") runCatching {
             contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0)?.let { return it } }
         }
-        return u.lastPathSegment?.substringAfterLast('/') ?: "Video"
+        return u.lastPathSegment?.substringAfterLast('/') ?: t(R.string.video_unnamed)
     }
 
     /** Emulator tests: the sound's place as mpv says it. Not waited for long: while a film opens mpv may wait for this very thread to give it a window. */
@@ -235,6 +252,9 @@ class MainActivity : ComponentActivity() {
     override fun dump(prefix: String, fd: java.io.FileDescriptor?, w: java.io.PrintWriter, args: Array<out String>?) {
         // (the trial tells its numbers to whoever holds the phone on a cable, nothing else; the app that is given out tells nothing)
         if (!BuildConfig.DEBUG && !(BuildConfig.TRIAL && args?.contains("numbers") == true)) return super.dump(prefix, fd, w, args)
+        // (every text on the page that lies on top: tools/look)
+        if (args?.contains("forget") == true) return com.audiophileheaven.video.ui.Seen.forget()
+        if (args?.contains("look") == true) return w.println("AHV-LOOK " + com.audiophileheaven.video.ui.Seen.told(if (settingsOpen) "settings" else if (player.playing.value.item != null) "player" else "library", ui.panelAt.takeIf { ui.panel != null }))
         // (what mpv itself says, while something hangs)
         if (args?.contains("mpv") == true) return w.println("AHV-MPV " + aside(3_000) { player.mpvForTest() })
         if (args?.contains("numbers") == true) return w.println("AHV-NUMBERS\n" + if (args.contains("all")) player.numbers.text() else player.numbers.head())
@@ -245,7 +265,7 @@ class MainActivity : ComponentActivity() {
                 "speed=${s.speed} vol=${"%.3f".format(player.volume())} light=${ui.brightness} fill=${player.settings.value.fill} controls=${ui.controls} panel=${ui.panel} locked=${ui.locked} pill=${ui.pill} says=${ui.pill?.let(ui::pillWords)?.replace(' ', '_')} small=$small " +
                 "decoder=${s.video?.decoder} fps=${s.video?.fps} rate=${s.video?.rate} ${player.combs.forTest()} hdr=${s.video?.hdr} dolby=${s.video?.dolby}/${(player.core as? com.audiophileheaven.video.core.mpv.MpvCore)?.numbered} wrong=${s.video?.wrongColours} core=${player.core.name} shown=${s.shown} dropped=${s.dropped} subs=${s.tracks.firstOrNull { it.selected && it.kind.name == "SUBTITLE" }?.let { it.file ?: it.id }} " +
                 "sound=${s.tracks.firstOrNull { it.selected && it.kind.name == "AUDIO" }?.id} audio=${s.audio?.codec} cues=${player.core.cues(player.core.positionMs() - player.subDelay()).joinToString("|") { it.text.replace('\n', ' ') }} " +
-                "delay=${player.store.outputDelay(player.outputs.now.value.key)} subdelay=${player.subDelay()} err=${s.error} note=${s.soundNote} ${player.own.forTest()} orient=$askedTurn glframes=${player.compositor.value?.frames} " +
+                "delay=${player.store.outputDelay(player.outputs.now.value.key)} subdelay=${player.subDelay()} err=${s.error ?: ""} note=${s.soundNote ?: ""} ${player.own.forTest()} orient=$askedTurn glframes=${player.compositor.value?.frames} " +
                 player.compositor.value?.let { c -> listOf("up" to c.glazed, "bare" to c.bare).joinToString(" ") { (n, x) -> "$n.n=${x.pictures} $n.ms=${x.ns / 1_000_000} $n.wait=${x.waitNs / 1_000_000} $n.max=${x.slowest / 1_000_000} $n.extra=${x.extra} $n.blurs=${x.blurs}" } + " plain=${c.plain}" } +
                 (if (!player.canMove) "" else player.compositor.value?.let { c -> " motion=${player.engine.value}/${c.smooth?.rate} lines=${player.motion.value.lines} clarity=${player.clarity.value.look} why=${player.motion.value.why} stands=${c.stands.first}x${c.stands.second} draws=${player.draws.value} beat=${c.smooth?.period} spare=${c.spare} wished=${c.wished} heard=${heard()} report=${c.smooth?.report}" }.orEmpty())
         )
@@ -348,9 +368,9 @@ class MainActivity : ComponentActivity() {
             .setAspectRatio(Rational((a * 1000).toInt(), 1000))
             .setActions(
                 listOfNotNull(
-                    if (many) act(R.drawable.ic_n_prev, "Previous video", Session.PREV) else null,
-                    if (still) act(R.drawable.ic_n_play, "Play", Session.TOGGLE) else act(R.drawable.ic_n_pause, "Pause", Session.TOGGLE),
-                    if (many) act(R.drawable.ic_n_next, "Next video", Session.NEXT) else null,
+                    if (many) act(R.drawable.ic_n_prev, t(R.string.video_previous), Session.PREV) else null,
+                    if (still) act(R.drawable.ic_n_play, t(R.string.play), Session.TOGGLE) else act(R.drawable.ic_n_pause, t(R.string.pause), Session.TOGGLE),
+                    if (many) act(R.drawable.ic_n_next, t(R.string.video_next), Session.NEXT) else null,
                 )
             )
         if (picture.width > 1f) b.setSourceRectHint(android.graphics.Rect(picture.left.toInt().coerceAtLeast(0), picture.top.toInt().coerceAtLeast(0), picture.right.toInt(), picture.bottom.toInt()))
@@ -360,7 +380,7 @@ class MainActivity : ComponentActivity() {
 
     private fun enterWindow() {
         ui.rest()
-        windowParams()?.let { p -> if (!runCatching { enterPictureInPictureMode(p) }.getOrDefault(false)) player.say("Android allows no small window for this app right now") }
+        windowParams()?.let { p -> if (!runCatching { enterPictureInPictureMode(p) }.getOrDefault(false)) player.say(Said(R.string.say_no_window)) }
     }
 
     override fun onUserLeaveHint() {
@@ -483,11 +503,13 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(inPlayer, state.video?.aspect, chosen.turning, ui.turned, small) { turn(state.video?.aspect ?: 0f, chosen.turning, ui.turned, inPlayer) }
             LaunchedEffect(ui.brightness) { brighten(ui.brightness) }
+            // (the small window's keys have names too)
+            LaunchedEffect(Lang.now) { windowParams() }
 
             Box(Modifier.fillMaxSize().background(Tok.page)) {
                 // (under the settings lies the rest, seen by nobody: a screen reader does not find it either)
                 Box(Modifier.fillMaxSize().then(if (settingsOpen) Modifier.clearAndSetSemantics { } else Modifier)) {
-                if (here.value < 0.995f) {
+                if (here.value < 0.995f) CompositionLocalProvider(LocalSheet provides "library") {
                     LibraryScreen(
                         player, LibraryDoors(access, refused, ::ask, ::askFolder, ::askFile, { settingsOpen = true }),
                         if (folder == null && query == null) all else one, folder, { folder = it }, query, { query = it }, picked,
@@ -496,10 +518,10 @@ class MainActivity : ComponentActivity() {
                 }
                 if (here.value > 0.001f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = here.value }.background(Color.Black)) {
                     // (the picture's own surface cannot fade: it comes when the page is black)
-                    if (inPlayer && here.value > 0.9f || small) PlayerScreen(
+                    if (inPlayer && here.value > 0.9f || small) CompositionLocalProvider(LocalSheet provides "player") { PlayerScreen(
                         player, ui, small, spoken,
                         PlayerDoors(::leave, { ui.turned = !(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) }, if (canWindow) ::enterWindow else null, { settingsOpen = true }, ::askSubs, ::light),
-                    ) { r -> if (r != picture) { picture = r; windowParams() } }
+                    ) { r -> if (r != picture) { picture = r; windowParams() } } }
                 }
                 }
                 BackHandler(inPlayer && !settingsOpen) {
@@ -510,8 +532,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val sheet = rememberPresence(settingsOpen, Motion.TAP)
-                if (sheet.value > 0.001f) Box(Modifier.fillMaxSize().semantics { paneTitle = "Settings" }.graphicsLayer { alpha = sheet.value; translationY = (1f - sheet.value) * 6 * density }) {
-                    SettingsScreen(player, canWindow, { settingsOpen = false }, ::askFolder)
+                val page = t(R.string.settings)
+                if (sheet.value > 0.001f) Box(Modifier.fillMaxSize().semantics { paneTitle = page }.graphicsLayer { alpha = sheet.value; translationY = (1f - sheet.value) * 6 * density }) {
+                    CompositionLocalProvider(LocalSheet provides "settings") { SettingsScreen(player, canWindow, { settingsOpen = false }, ::askFolder) }
                 }
                 BackHandler(settingsOpen) { settingsOpen = false }
             }

@@ -102,22 +102,22 @@ class Library(private val context: Context, private val scope: CoroutineScope, p
         subtitles = subs
         return videos.values.groupBy { it.folder }
             .map { (p, v) -> Folder(p, v.sortedWith { a, b -> Names.natural(a.source.name, b.source.name) }) }
-            .sortedWith { a, b -> Names.naturalPath(a.path, b.path) }
+            .sortedWith { a, b -> Names.naturalPath(Places.shown(a.path), Places.shown(b.path)) }
     }
 
     private val volumes: Map<String, String> by lazy {
         val sm = context.getSystemService(StorageManager::class.java)
         val cards = sm.storageVolumes.filter { !it.isPrimary }
-        cards.associate { v -> (v.uuid ?: "").lowercase() to (if (cards.size == 1 && v.isRemovable) "SD card" else v.getDescription(context) ?: "Card") }
+        cards.associate { v -> (v.uuid ?: "").lowercase() to (if (cards.size == 1 && v.isRemovable) Places.CARD else v.getDescription(context) ?: Places.CARD_UNNAMED) }
     }
 
-    /** "/storage/emulated/0/Movies/x" is shown as "Movies/x", a card's as "SD card/x". */
+    /** "/storage/emulated/0/Movies/x" is shown as "Movies/x", a card's as "SD card/x" (with [Places]' signs for our words). */
     fun shown(folder: String): String {
         val p = folder.trimEnd('/')
         val own = Regex("^/storage/emulated/\\d+(/|$)").find(p)
-        if (own != null) return p.substring(own.range.last + 1).ifEmpty { "Phone storage" }
-        val card = Regex("^/storage/([^/]+)(/|$)").find(p) ?: return p.ifEmpty { "Videos" }
-        val name = volumes[card.groupValues[1].lowercase()] ?: "SD card"
+        if (own != null) return p.substring(own.range.last + 1).ifEmpty { Places.PHONE }
+        val card = Regex("^/storage/([^/]+)(/|$)").find(p) ?: return p.ifEmpty { Places.VIDEOS }
+        val name = volumes[card.groupValues[1].lowercase()] ?: Places.CARD
         val rest = p.substring(card.range.last + 1)
         return if (rest.isEmpty()) name else "$name/$rest"
     }
@@ -200,7 +200,7 @@ class Library(private val context: Context, private val scope: CoroutineScope, p
 
     private fun tree(tree: Uri, into: MutableMap<String, Video>, subs: MutableMap<String, ArrayList<Source>>) {
         val top = DocumentsContract.getTreeDocumentId(tree)
-        val stack = ArrayDeque(listOf(top to (real(top) ?: top.substringAfter(':').ifEmpty { "Folder" })))
+        val stack = ArrayDeque(listOf(top to (real(top) ?: top.substringAfter(':').ifEmpty { Places.FOLDER })))
         val seen = HashSet<String>()
         val cols = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)
         while (stack.isNotEmpty() && seen.size < 20_000) {

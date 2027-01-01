@@ -13,6 +13,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CareTest {
+    @org.junit.Before fun speak() = Files.speakEnglish()
+
     private val film = Kind("H.264", 1, false, Hdr.NONE)
     private val other = Kind("HEVC", 3, false, Hdr.PQ)
 
@@ -87,7 +89,7 @@ class CareTest {
             assertTrue(l, l.length in 10..170 && l.endsWith("."))
         }
         assertTrue(Care.line(DETAIL, Care.Now(DETAIL), true, 1.33f) == DETAIL.line && "Rests" in Care.line(DETAIL, Care.Now(DETAIL), true, 1.2f))
-        for (why in Why.entries) assertTrue(Care.said(DETAIL, Care.Now(CLEAN, why)).isNotEmpty())
+        for (why in Why.entries) assertTrue(Care.said(DETAIL, Care.Now(CLEAN, why)).toString().length > 20)
     }
 
     @Test fun costs() {

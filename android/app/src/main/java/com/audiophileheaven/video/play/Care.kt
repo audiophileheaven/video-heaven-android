@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.play
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.t
+import com.audiophileheaven.video.core.dec
+import com.audiophileheaven.video.core.Said
 import com.audiophileheaven.video.core.Clarity
 
 /**
@@ -71,23 +75,23 @@ class Care {
         private const val MOST = 2
 
         /** Said once when less is drawn from now on. */
-        fun said(before: Clarity, now: Now, moving: Boolean = false): String = when (now.why) {
-            Why.LATE -> "${before.word} is too much ${if (moving) "beside smooth motion" else "for this film"} here: now ${now.look.word}"
-            Why.WARM -> "The phone gets warm: the picture is now ${now.look.word}"
-            Why.SAVER -> "Battery saver: the picture is Original until it is off"
-            Why.CANNOT -> "This phone's graphics do not draw ${before.word}: now ${now.look.word}"
-            null -> ""
+        fun said(before: Clarity, now: Now, moving: Boolean = false): Said? = when (now.why) {
+            Why.LATE -> Said(if (moving) R.string.clarity_said_beside else R.string.clarity_said_late, before.said, now.look.said)
+            Why.WARM -> Said(R.string.clarity_said_warm, now.look.said)
+            Why.SAVER -> Said(R.string.clarity_said_saver)
+            Why.CANNOT -> Said(R.string.clarity_said_cannot, before.said, now.look.said)
+            null -> null
         }
 
         /** The line under the choice. [enlarged]: how many times its own size the film is shown, 0 when nobody knows. */
         fun line(chosen: Clarity, now: Now, mpv: Boolean, enlarged: Float): String = when {
             chosen == Clarity.ORIGINAL -> chosen.line
-            !mpv -> "Only the mpv core does this; Android's own plays now."
-            now.why == Why.LATE -> "Too much for this phone with this film: ${now.look.word} is drawn. Tap ${chosen.word} to try again."
-            now.why == Why.WARM -> "The phone is warm: ${now.look.word} is drawn, until the next film. Tap ${chosen.word} to try again."
-            now.why == Why.SAVER -> "Rests while battery saver is on."
-            now.why == Why.CANNOT -> "This phone's graphics do not draw it: ${now.look.word} is drawn."
-            chosen == Clarity.DETAIL && enlarged > 0 && enlarged <= Clarity.ENLARGED -> "Rests with this film, which is shown at ${"%.1f".format(java.util.Locale.ROOT, enlarged)} times its size: it works from 1.3. Clean is drawn."
+            !mpv -> t(R.string.clarity_core)
+            now.why == Why.LATE -> t(R.string.clarity_late, now.look.word, chosen.word)
+            now.why == Why.WARM -> t(R.string.clarity_warm, now.look.word, chosen.word)
+            now.why == Why.SAVER -> t(R.string.clarity_saver)
+            now.why == Why.CANNOT -> t(R.string.clarity_cannot, now.look.word)
+            chosen == Clarity.DETAIL && enlarged > 0 && enlarged <= Clarity.ENLARGED -> t(R.string.clarity_small, dec(enlarged.toDouble(), 1))
             else -> chosen.line
         }
 
@@ -103,10 +107,10 @@ class Care {
             val missing = Clarity.entries.filter { it !in looks }.map { it.word }
             return listOf(
                 line(chosen, now, mpv, enlarged),
-                if (chosen == Clarity.ORIGINAL) "The others ask more of the phone: it gets warmer and uses more battery."
-                else if (now.why == null && mpv) "It asks more of the phone, which gets warmer and uses more battery." else "",
-                if (missing.isEmpty() || now.why == Why.CANNOT) "" else "${missing.joinToString(" and ")} ${if (missing.size > 1) "are" else "is"} not offered: this phone's graphics cannot draw ${if (missing.size > 1) "them" else "it"}.",
-            ).filter { it.isNotEmpty() }.joinToString(" ")
+                if (chosen == Clarity.ORIGINAL) t(R.string.clarity_cost_others) else if (now.why == null && mpv) t(R.string.clarity_cost) else "",
+                if (missing.isEmpty() || now.why == Why.CANNOT) ""
+                else t(when (missing.size) { 1 -> R.string.clarity_missing_1; 2 -> R.string.clarity_missing_2; else -> R.string.clarity_missing_3 }, *missing.toTypedArray()),
+            ).filter { it.isNotEmpty() }.reduce { a, b -> t(R.string.sentences, a, b) }
         }
     }
 

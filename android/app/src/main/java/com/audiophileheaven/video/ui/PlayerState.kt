@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.ui
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.t
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -13,12 +15,18 @@ import com.audiophileheaven.video.lib.Names
 import com.audiophileheaven.video.play.Grip
 import com.audiophileheaven.video.play.Player
 
-enum class Panel(val title: String) { PLAYLIST("Playlist"), SOUND("Sound"), SUBS("Subtitles"), CHAPTERS("Chapters"), MORE("More") }
+enum class Panel(private val name_: Int) {
+    PLAYLIST(R.string.playlist_title), SOUND(R.string.sound_title), SUBS(R.string.subs_title), CHAPTERS(R.string.chapters_title), MORE(R.string.more_title);
+
+    val title get() = t(name_)
+}
 
 /** The one line of glass at the top: what a finger is doing right now, or a word about what happened. */
 sealed interface Pill {
-    data class Words(val text: String) : Pill
-    data class Level(val icon: Ic, val name: String) : Pill
+    /** [text]: a [com.audiophileheaven.video.core.Said], or plain words. */
+    data class Words(val text: Any) : Pill
+    /** [light]: the screen's, else the sound's. */
+    data class Level(val icon: Ic, val light: Boolean = false) : Pill
     data class Seek(val delta: Long) : Pill
 }
 
@@ -79,6 +87,9 @@ class PlayerState(private val player: Player) {
     /** The screen's own light; null: the phone's. */
     var brightness by mutableStateOf<Float?>(null)
 
+    /** Tests only: said as the reason why the video cannot play. */
+    var wrongForTest by mutableStateOf<Any?>(null)
+
     /** Tests only: the controls do not leave by themselves. */
     var stay by mutableStateOf(false)
 
@@ -109,7 +120,7 @@ class PlayerState(private val player: Player) {
         pillN++
     }
 
-    fun say(text: String) = show(Pill.Words(text))
+    fun say(text: Any) = show(Pill.Words(text))
 
     /** A step's word: how far in all, and where to; once it has landed on its keyframe, where it really is. */
     fun jump(seconds: Int) {
@@ -205,7 +216,7 @@ class PlayerState(private val player: Player) {
         begin()
         volumeMoves = true
         volume.target = v.coerceIn(0f, 1f)
-        show(Pill.Level(if (v <= 0.001f) Ic.MUTED else Ic.VOLUME, "Volume"))
+        show(Pill.Level(if (v <= 0.001f) Ic.MUTED else Ic.VOLUME))
     }
 
     /** A tap that sets the volume (mute, a tenth more): no finger stays on it. */
@@ -235,7 +246,7 @@ class PlayerState(private val player: Player) {
         val v = player.stepVolume(up)
         volumeMoves = false
         volume.target = v
-        show(Pill.Level(if (v <= 0.001f) Ic.MUTED else Ic.VOLUME, "Volume"))
+        show(Pill.Level(if (v <= 0.001f) Ic.MUTED else Ic.VOLUME))
     }
 
     fun lightTo(v: Float, from: Float) {
@@ -245,7 +256,7 @@ class PlayerState(private val player: Player) {
         }
         lightMoves = true
         light.target = v.coerceIn(0.01f, 1f)
-        show(Pill.Level(Ic.SUN, "Brightness"))
+        show(Pill.Level(Ic.SUN, light = true))
     }
 
     /** The screen's light is the phone's own again. */
@@ -307,26 +318,26 @@ class PlayerState(private val player: Player) {
             if (asks) volumeSent = if (going) Float.NaN else volume.target
             if (!done) grip.drop()
             // (the number is what came of it, not what was wished: Android may hold it back)
-            if (pill is Pill.Level && (pill as Pill.Level).name == "Volume" && (asks || !volumeMoves)) level = if (volumeMoves || !going) player.volume() else volume.value
+            if ((pill as? Pill.Level)?.light == false && (asks || !volumeMoves)) level = if (volumeMoves || !going) player.volume() else volume.value
             if (!done || !going && !holding) {
                 volumeOn = false
                 player.keepLevels()
             }
-        } else if ((pill as? Pill.Level)?.name == "Volume") {
+        } else if ((pill as? Pill.Level)?.light == false) {
             // (an output that was being asked answers a moment later)
             level = player.volume()
         }
         if (lightMoves) {
             val going = light.step(dt, Motion.FOLLOW)
             brightness = light.value
-            if (pill is Pill.Level && (pill as Pill.Level).name == "Brightness") level = light.value
+            if ((pill as? Pill.Level)?.light == true) level = light.value
             if (!going && !holding) lightMoves = false
         }
     }
 
     fun pillWords(p: Pill): String = when (p) {
-        is Pill.Words -> p.text
-        is Pill.Level -> "${Math.round(level * 100)} %"
+        is Pill.Words -> p.text.toString()
+        is Pill.Level -> t(R.string.percent, Math.round(level * 100))
         is Pill.Seek -> Names.time(dragTo ?: clock)
     }
 }

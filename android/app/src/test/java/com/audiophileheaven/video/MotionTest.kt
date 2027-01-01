@@ -13,6 +13,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MotionTest {
+    @org.junit.Before fun speak() = Files.speakEnglish()
+
     private val phone = listOf(120f, 60f)
     private val film = Kind("H.264", 1, false, Hdr.NONE)
 

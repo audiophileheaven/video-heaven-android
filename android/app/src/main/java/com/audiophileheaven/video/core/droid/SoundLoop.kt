@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.core.droid
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.Said
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTimestamp
@@ -32,7 +34,7 @@ class SoundLoop(private val host: Host, val track: Int, private val format: Medi
         fun soundReady(ticket: Int)
         fun ended(isPicture: Boolean)
         fun audioInfo(info: AudioInfo)
-        fun soundFailed(words: String)
+        fun soundFailed(words: Said)
     }
 
     private class Go(val us: Long, val ticket: Int)
@@ -106,7 +108,7 @@ class SoundLoop(private val host: Host, val track: Int, private val format: Medi
         } catch (e: Exception) {
             if (!synchronized(lock) { closed }) {
                 Log.w(TAG, "sound failed", e)
-                host.soundFailed("The sound could not be played (${Names.codec(format.getString(MediaFormat.KEY_MIME).orEmpty())}).")
+                host.soundFailed(Said(R.string.error_sound_play, Names.codec(format.getString(MediaFormat.KEY_MIME).orEmpty())))
             }
         } finally {
             fade(0f)

@@ -8,6 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NamesTest {
+    @org.junit.Before fun speak() = Files.speakEnglish()
+
     @Test fun display_drops_the_tag_the_extension_and_the_id() {
         assertEquals("Some Band - Some Song (Official Video)", Names.display("Some Band - Some Song (Official Video) (1080p_24fps_VP9-160kbit_Opus).webm"))
         assertEquals("[Песня на русском] Evening (Cover by Somebody)", Names.display("[Песня на русском] Evening (Cover by Somebody) [7-bCdEfg_hI].webm"))
@@ -28,8 +30,8 @@ class NamesTest {
         assertEquals("4:36", Names.time(276_400))
         assertEquals("1:02:03", Names.time(3_723_000))
         assertEquals("−1.25 s", Delay.short(-1250))
-        assertEquals("150 ms earlier", Delay.words(-150))
-        assertEquals("2 s later", Delay.words(2000))
+        assertEquals("150 ms", Delay.size(-150))
+        assertEquals("2 s", Delay.size(2000))
         assertEquals(-150, Delay.step(-100, -50, Delay.SOUND_MAX))
         assertEquals(2000, Delay.step(1990, 50, Delay.SOUND_MAX))
         assertEquals("Japanese", Names.language("jpn"))

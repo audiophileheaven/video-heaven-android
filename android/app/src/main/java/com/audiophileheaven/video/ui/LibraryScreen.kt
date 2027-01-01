@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.ui
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.t
+import com.audiophileheaven.video.core.tn
+import com.audiophileheaven.video.core.listed
+import com.audiophileheaven.video.lib.Places
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,7 +41,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -153,7 +156,7 @@ fun LibraryScreen(
                     }
                 }
                 if (doors.access == Access.SOME) item(key = "some", span = { GridItemSpan(maxLineSpan) }) {
-                    PanelRow("Only some videos are shared with this app", "Choose more, or allow all of them", onClick = doors.ask)
+                    PanelRow(t(R.string.library_some), t(R.string.library_some_hint), onClick = doors.ask)
                 }
             }
         }
@@ -166,34 +169,35 @@ fun LibraryScreen(
     }
 }
 
-fun count(n: Int) = if (n == 1) "1 video" else "$n videos"
+fun count(n: Int) = tn(R.plurals.videos, n)
 
 fun item(v: Video) = Item(v.source, v.title, v.durationMs)
 
-private fun match(v: Video, q: String): Boolean = q.split(' ').filter { it.isNotEmpty() }.all { v.source.name.contains(it, true) || v.folder.contains(it, true) }
+private fun match(v: Video, q: String): Boolean = q.split(' ').filter { it.isNotEmpty() }.all { v.source.name.contains(it, true) || Places.shown(v.folder).contains(it, true) }
 
 @Composable
 private fun Head(player: Player, folders: List<Folder>?, folder: String?, query: String?, onFolder: (String?) -> Unit, onQuery: (String?) -> Unit, doors: LibraryDoors) {
     Column {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             if (query != null) {
-                BarButton(Ic.BACK, "Close the search", modifier = Modifier.offset(x = (-12).dp)) { onQuery(null) }
+                BarButton(Ic.BACK, t(R.string.library_search_close), modifier = Modifier.offset(x = (-12).dp)) { onQuery(null) }
                 val f = remember { FocusRequester() }
+                val name = t(R.string.library_search_field)
                 LaunchedEffect(Unit) { runCatching { f.requestFocus() } }
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(Tok.sel).heightIn(min = 48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) Txt("Name or folder", Type.row.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(500)), Tok.muted, maxLines = 1)
+                    if (query.isEmpty()) Txt(t(R.string.library_search_hint), Type.row.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(500)), Tok.muted, maxLines = 1)
                     BasicTextField(
-                        query, { onQuery(it) }, Modifier.fillMaxWidth().focusRequester(f).semantics { contentDescription = "Search your videos" }, singleLine = true,
-                        textStyle = Type.row.copy(color = Tok.text), cursorBrush = SolidColor(Tok.text), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        query, { onQuery(it) }, Modifier.fillMaxWidth().focusRequester(f).semantics { contentDescription = name }, singleLine = true,
+                        textStyle = Type.row.copy(color = Tok.text).spoken(), cursorBrush = SolidColor(Tok.text), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     )
                 }
-                if (query.isNotEmpty()) BarButton(Ic.CLOSE, "Clear", glyph = 20.dp) { onQuery("") }
+                if (query.isNotEmpty()) BarButton(Ic.CLOSE, t(R.string.library_search_clear), glyph = 20.dp) { onQuery("") }
             } else {
-                if (folder != null) BarButton(Ic.BACK, "All folders", modifier = Modifier.offset(x = (-12).dp)) { onFolder(null) }
-                Txt(if (folder != null) folder.substringAfterLast('/') else "Videos", Type.screen, modifier = Modifier.weight(1f).offset(x = if (folder != null) (-8).dp else 0.dp).semantics { heading() }, maxLines = 2)
-                BarButton(Ic.SEARCH, "Search") { onQuery("") }
-                BarButton(Ic.FOLDER, "Open a file", onClick = doors.openFile)
-                BarButton(Ic.SETTINGS, "Settings", onClick = doors.settings)
+                if (folder != null) BarButton(Ic.BACK, t(R.string.library_all_folders), modifier = Modifier.offset(x = (-12).dp)) { onFolder(null) }
+                Txt(if (folder != null) Places.shown(folder).substringAfterLast('/') else t(R.string.library_title), Type.screen, modifier = Modifier.weight(1f).offset(x = if (folder != null) (-8).dp else 0.dp).semantics { heading() }, maxLines = 2)
+                BarButton(Ic.SEARCH, t(R.string.library_search)) { onQuery("") }
+                BarButton(Ic.FOLDER, t(R.string.library_open_file), onClick = doors.openFile)
+                BarButton(Ic.SETTINGS, t(R.string.settings), onClick = doors.settings)
             }
         }
         if (query == null && folder == null && !folders.isNullOrEmpty()) {
@@ -207,14 +211,14 @@ private fun Head(player: Player, folders: List<Folder>?, folder: String?, query:
 @Composable
 private fun PathLine(f: Folder, alone: Boolean, onOpen: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().then(if (alone) Modifier else Modifier.press("${f.path}, ${count(f.videos.size)}", said = { heading() }, onClick = onOpen)).heightIn(min = 48.dp).padding(top = 14.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().then(if (alone) Modifier else Modifier.press(t(R.string.list_and, Places.shown(f.path), count(f.videos.size)), said = { heading() }, onClick = onOpen)).heightIn(min = 48.dp).padding(top = 14.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Ic.FOLDER, Tok.muted, 20.dp)
         // (with very large type the two do not fit side by side: a word would break in its middle)
         val under = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
         Column(Modifier.weight(1f).padding(start = 8.dp)) {
-            Txt(f.path, Type.path, Tok.text, maxLines = 2)
+            Txt(Places.shown(f.path), Type.path, Tok.text, maxLines = 2)
             if (under) Txt("${f.videos.size} · ${Names.size(f.bytes)}", Type.meta, Tok.muted, maxLines = 1)
         }
         if (!under) Txt("${f.videos.size} · ${Names.size(f.bytes)}", Type.meta, Tok.muted, Modifier.padding(start = 12.dp), maxLines = 1)
@@ -236,17 +240,17 @@ private fun PickedBar(player: Player, picked: androidx.compose.runtime.snapshots
             .clip(RoundedCornerShape(14.dp)).background(Tok.raised).solid().padding(start = 6.dp, end = 10.dp, top = 6.dp, bottom = 6.dp).fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BarButton(Ic.CLOSE, "Choose none", glyph = 20.dp) { picked.clear() }
+        BarButton(Ic.CLOSE, t(R.string.library_choose_none), glyph = 20.dp) { picked.clear() }
         Txt(words, Type.row, modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, maxLines = 2)
         Row(
-            Modifier.clip(RoundedCornerShape(10.dp)).background(Tok.fill).press("Play $words") {
+            Modifier.clip(RoundedCornerShape(10.dp)).background(Tok.fill).press(t(R.string.library_play_list, words)) {
                 if (videos.isNotEmpty()) player.open(videos.map(::item), 0)
                 picked.clear()
             }.heightIn(min = 48.dp).padding(start = 14.dp, end = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Ic.PLAY, Tok.ink, 22.dp)
-            Txt("Play", Type.row, Tok.ink, Modifier.padding(start = 6.dp), maxLines = 1)
+            Txt(t(R.string.play), Type.row, Tok.ink, Modifier.padding(start = 6.dp), maxLines = 1)
         }
     }
 }
@@ -272,15 +276,15 @@ private fun Place(n: Int, choosing: Boolean) {
 }
 
 private fun androidx.compose.ui.semantics.SemanticsPropertyReceiver.pickable(n: Int, choosing: Boolean, pick: () -> Unit) {
-    if (choosing) stateDescription = if (n > 0) "Number $n in your list" else "Not in your list"
-    else customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction("Begin a list with it") { pick(); true })
+    if (choosing) stateDescription = if (n > 0) t(R.string.library_number, n) else t(R.string.library_not_chosen)
+    else customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction(t(R.string.library_begin_list)) { pick(); true })
 }
 
 @Composable
 private fun Cell(player: Player, v: Video, m: Memory?, @Suppress("UNUSED_PARAMETER") version: Int, picked: List<String>, onPick: (Video) -> Unit, onOpen: () -> Unit) {
     val n = picked.indexOf(v.key) + 1
     val choosing = picked.isNotEmpty()
-    val said = listOf(v.title, if (v.durationMs > 0) Names.spoken(v.durationMs) else "", if (m != null && m.position > 0) "watched to ${Names.spoken(m.position)}" else "").filter { it.isNotEmpty() }.joinToString(", ")
+    val said = listOf(v.title, if (v.durationMs > 0) Names.spoken(v.durationMs) else "", if (m != null && m.position > 0) t(R.string.library_watched_to, Names.spoken(m.position)) else "").filter { it.isNotEmpty() }.let(::listed)
     Column(Modifier.press(said, plate = false, onLong = { onPick(v) }, said = { pickable(n, choosing) { onPick(v) } }) { if (choosing) onPick(v) else onOpen() }.padding(bottom = 16.dp)) {
         Box {
             VideoThumb(player, v, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
@@ -307,33 +311,43 @@ private fun Mark(m: Memory?) {
 private fun Going(player: Player, going: List<Pair<Video, Memory>>, wide: androidx.compose.ui.unit.Dp, picked: List<String>, onPick: (Video) -> Unit) {
     val choosing = picked.isNotEmpty()
     Column(Modifier.padding(bottom = 6.dp)) {
-        Txt("Continue Watching", Type.section, modifier = Modifier.padding(top = 8.dp, bottom = 10.dp).semantics { heading() })
+        Txt(t(R.string.library_continue), Type.section, modifier = Modifier.padding(top = 8.dp, bottom = 10.dp).semantics { heading() })
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(going, key = { it.first.key }) { (v, m) ->
                 val n = picked.indexOf(v.key) + 1
-                Column(Modifier.width(wide).press("${v.title}, ${Names.spoken(m.duration - m.position)} left", plate = false, onLong = { onPick(v) }, said = { pickable(n, choosing) { onPick(v) } }) { if (choosing) onPick(v) else player.openAndResume(v) }) {
+                Column(Modifier.width(wide).press(t(R.string.list_and, v.title, t(R.string.library_left_spoken, Names.spoken(m.duration - m.position))), plate = false, onLong = { onPick(v) }, said = { pickable(n, choosing) { onPick(v) } }) { if (choosing) onPick(v) else player.openAndResume(v) }) {
                     Box {
                         VideoThumb(player, v, Modifier.fillMaxWidth().aspectRatio(16f / 9f), 12.dp)
                         Place(n, choosing)
                     }
                     Mark(m)
                     Txt(v.title, Type.cell, Tok.text, Modifier.padding(top = 7.dp), maxLines = 1)
-                    Txt("${Names.time((m.duration - m.position).coerceAtLeast(0))} left", Type.meta, Tok.muted, Modifier.padding(top = 2.dp), maxLines = 1)
+                    Txt(t(R.string.library_left, Names.time((m.duration - m.position).coerceAtLeast(0))), Type.meta, Tok.muted, Modifier.padding(top = 2.dp), maxLines = 1)
                 }
             }
         }
     }
 }
 
-/** The order words, as in the desktop's playlist: a quiet row, the one in use on the lighter surface. */
+/**
+ * The order words, as in the desktop's playlist: a quiet row, the one in use on the lighter surface. All five are always there to be seen: in a language with
+ * long words they stand closer together, and where that is not enough they take a second line.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun Orders(player: Player, on: Order) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+private fun Orders(player: Player, on: Order) = androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val paper = androidx.compose.ui.text.rememberTextMeasurer()
+    val style = Type.word.spoken()
+    val words = Order.entries.map { it.word }
+    val long = remember(words, density.density, density.fontScale) { with(density) { words.sumOf { paper.measure(it, style, maxLines = 1).size.width + 1 }.toDp() } }
+    val beside = ((maxWidth - long - 2.dp * (words.size - 1)) / (2 * words.size)).coerceIn(8.dp, 13.dp).let { if ((long + it * (2 * words.size) + 2.dp * (words.size - 1)) > maxWidth) 13.dp else it }
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         for (o in Order.entries) {
             val plate by animateColorAsState(if (o == on) Tok.sel else Tok.sel.copy(alpha = 0f), tween(Motion.GLIDE_MS, easing = Motion.glide), label = "order")
             val ink by animateColorAsState(if (o == on) Tok.text else Tok.muted, tween(Motion.GLIDE_MS, easing = Motion.glide), label = "order")
             Box(
-                Modifier.clip(RoundedCornerShape(8.dp)).background(plate).press("Order: ${o.word}", role = androidx.compose.ui.semantics.Role.RadioButton, said = { selected = o == on }) { player.settings.change { it.copy(order = o) } }.heightIn(min = 48.dp).padding(horizontal = 13.dp),
+                Modifier.clip(RoundedCornerShape(8.dp)).background(plate).press(t(R.string.library_order, o.word), role = androidx.compose.ui.semantics.Role.RadioButton, said = { selected = o == on }) { player.settings.change { it.copy(order = o) } }.heightIn(min = 48.dp).padding(horizontal = beside),
                 contentAlignment = Alignment.Center,
             ) { Txt(o.word, Type.word, ink, maxLines = 1) }
         }
@@ -344,24 +358,24 @@ private fun Orders(player: Player, on: Order) {
 @Composable
 private fun Ask(doors: LibraryDoors) {
     Column(Modifier.widthIn(max = 520.dp).padding(top = 40.dp)) {
-        Txt("Your Videos, On This Phone", Type.big)
+        Txt(t(R.string.ask_title), Type.big)
         Txt(
-            "To list them, the app needs to see the videos stored here. It has no internet access, so it cannot send anything about them to anybody.",
+            t(R.string.ask_why),
             Type.body, Tok.soft, Modifier.padding(top = 10.dp),
         )
         if (android.os.Build.VERSION.SDK_INT >= 33) Txt(
-            "Android then asks a second question about notifications: they carry the play and pause keys on the lock screen. Both are your choice.",
+            t(R.string.ask_notifications),
             Type.body, Tok.soft, Modifier.padding(top = 10.dp),
         )
         Box(
             Modifier.padding(top = 22.dp).clip(RoundedCornerShape(11.dp)).background(Tok.fill).press(null, onClick = doors.ask).heightIn(min = 52.dp).padding(horizontal = 26.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center,
-        ) { Txt(if (doors.refused) "Open Android's settings" else "Show my videos", Type.row, Tok.ink) }
-        if (doors.refused) Txt("Android does not ask again after two refusals. In its settings, under Permissions, allow photos and videos.", Type.hint, Tok.muted, Modifier.padding(top = 10.dp))
+        ) { Txt(t(if (doors.refused) R.string.ask_settings else R.string.ask_show), Type.row, Tok.ink) }
+        if (doors.refused) Txt(t(R.string.ask_refused), Type.hint, Tok.muted, Modifier.padding(top = 10.dp))
         Spacer(Modifier.height(18.dp))
         Column(Modifier.offset(x = (-14).dp)) {
-            PanelRow("Or add one folder", "Only that folder, chosen by you", icon = Ic.FOLDER, onClick = doors.addFolder)
-            PanelRow("Or open one file", icon = Ic.PLAY, onClick = doors.openFile)
+            PanelRow(t(R.string.ask_folder), t(R.string.ask_folder_hint), icon = Ic.FOLDER, onClick = doors.addFolder)
+            PanelRow(t(R.string.ask_file), icon = Ic.PLAY, onClick = doors.openFile)
         }
     }
 }
@@ -370,13 +384,13 @@ private fun Ask(doors: LibraryDoors) {
 private fun None(query: String?, doors: LibraryDoors) {
     Column(Modifier.widthIn(max = 520.dp).padding(top = 40.dp)) {
         if (!query.isNullOrBlank()) {
-            Txt("Nothing Called “$query”", Type.big)
-            Txt("The search looks at file names and folders.", Type.body, Tok.soft, Modifier.padding(top = 8.dp))
+            Txt(t(R.string.library_nothing, query), Type.big)
+            Txt(t(R.string.library_nothing_hint), Type.body, Tok.soft, Modifier.padding(top = 8.dp))
         } else {
-            Txt("No Videos Here Yet", Type.big)
-            Txt("Android's media index lists none. A folder it leaves out can be added by hand.", Type.body, Tok.soft, Modifier.padding(top = 8.dp))
+            Txt(t(R.string.library_empty), Type.big)
+            Txt(t(R.string.library_empty_hint), Type.body, Tok.soft, Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(12.dp))
-            PanelRow("Add a folder", "A card, a USB drive, or a hidden folder", icon = Ic.FOLDER, onClick = doors.addFolder)
+            PanelRow(t(R.string.add_folder), t(R.string.library_empty_add_hint), icon = Ic.FOLDER, onClick = doors.addFolder)
         }
     }
 }

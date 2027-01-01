@@ -28,8 +28,8 @@ android {
         buildConfigField("boolean", "TRIAL", "$trial")
         minSdk = 29
         targetSdk = 36
-        versionCode = 16
-        versionName = "0.6.2"
+        versionCode = 17
+        versionName = "0.7.0"
         // one kind of phone only:  -Pabi=arm64-v8a
         providers.gradleProperty("abi").orNull?.let { ndk { abiFilters += it.split(",") } }
     }
@@ -46,6 +46,12 @@ android {
             vcsInfo.include = false
         }
     }
+    androidResources {
+        // (our own texts, res/values…/strings.xml, and of the libraries' only those languages: both ways of writing Chinese, and the made-up one of the test builds)
+        localeFilters += listOf("en", "de", "es", "fr", "it", "pt-rBR", "ro", "ja", "ko", "b+zh+Hans", "b+zh+Hant", "zh-rCN", "zh-rTW", "en-rXA")
+    }
+    // (each language can be chosen in the app's own settings: so each phone gets all of them, not only the one it speaks)
+    bundle { language { enableSplit = false } }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -60,6 +66,8 @@ android {
     testOptions.unitTests {
         isReturnDefaultValues = true
         all {
+            // (the tests read the language files themselves: another word in one of them, and they run again)
+            it.inputs.dir("src/main/res").withPropertyName("texts").withPathSensitivity(PathSensitivity.RELATIVE)
             it.systemProperty("java.library.path", rootProject.file("../native/work/host").path)
             it.systemProperty("ahv.media", rootProject.file("../.tmp/media").path)
             // (mpv insists on plain numbers, file names need UTF-8)

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.play
 
+import com.audiophileheaven.video.core.t
+import com.audiophileheaven.video.core.tn
+import com.audiophileheaven.video.lib.Places
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationChannel
@@ -129,7 +132,7 @@ class Session(private val app: Application, private val player: Player) {
         describedLength = s.durationMs
         open().setMetadata(MediaMetadata.Builder().apply {
             putString(MediaMetadata.METADATA_KEY_TITLE, i.title)
-            player.playing.value.folder.takeIf { it.isNotEmpty() }?.let { putString(MediaMetadata.METADATA_KEY_ARTIST, it) }
+            player.playing.value.folder.takeIf { it.isNotEmpty() }?.let { putString(MediaMetadata.METADATA_KEY_ARTIST, Places.shown(it)) }
             putLong(MediaMetadata.METADATA_KEY_DURATION, if (s.durationMs > 0) s.durationMs else -1)
             art?.let { putBitmap(MediaMetadata.METADATA_KEY_ART, it) }
         }.build())
@@ -148,8 +151,8 @@ class Session(private val app: Application, private val player: Player) {
                 PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SEEK_TO or
                     PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_REWIND
             )
-            .addCustomAction(BACK, "Back $step seconds", R.drawable.ic_n_back)
-            .addCustomAction(AHEAD, "Ahead $step seconds", R.drawable.ic_n_ahead)
+            .addCustomAction(BACK, tn(R.plurals.player_back_seconds, step), R.drawable.ic_n_back)
+            .addCustomAction(AHEAD, tn(R.plurals.player_ahead_seconds, step), R.drawable.ic_n_ahead)
             .setState(
                 when {
                     s.phase == Phase.FAILED -> PlaybackState.STATE_ERROR
@@ -190,6 +193,13 @@ class Session(private val app: Application, private val player: Player) {
     /** Nothing plays and nothing will by itself. A pause for a call does not count: the service stays, or it could not go on after it. */
     fun still(s: CoreState) = (s.paused || s.phase == Phase.ENDED || s.phase == Phase.FAILED && !player.byItself) && !player.focus.goOn
 
+    /** Another language: everything Android shows of us is told once more. */
+    fun inOtherWords() {
+        told = emptyList()
+        describedLength = -1
+        stateChanged(player.core.state.value)
+    }
+
     fun refresh() {
         if (item != null && serving) show(player.core.state.value)
     }
@@ -213,8 +223,9 @@ class Session(private val app: Application, private val player: Player) {
         val s = player.core.state.value
         val m = open()
         val nm = app.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Playing", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "The video that plays, with its keys"
+        // (once more each time: with another language Android takes its new name)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, t(R.string.notice_name), NotificationManager.IMPORTANCE_LOW).apply {
+            description = t(R.string.notice_hint)
             setShowBadge(false)
         })
         fun act(icon: Int, title: String, what: String) = Notification.Action.Builder(
@@ -225,16 +236,16 @@ class Session(private val app: Application, private val player: Player) {
         return Notification.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat)
             .setContentTitle(item?.title.orEmpty())
-            .setContentText(player.playing.value.folder)
+            .setContentText(Places.shown(player.playing.value.folder))
             .setLargeIcon(art)
             .setContentIntent(m.controller.sessionActivity)
             .setDeleteIntent(PendingIntent.getService(app, 9, Intent(app, PlaybackService::class.java).setAction(CLOSE), PendingIntent.FLAG_IMMUTABLE))
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(!still)
             .setShowWhen(false)
-            .addAction(act(R.drawable.ic_n_prev, "Previous video", PREV))
-            .addAction(if (still) act(R.drawable.ic_n_play, "Play", TOGGLE) else act(R.drawable.ic_n_pause, "Pause", TOGGLE))
-            .addAction(act(R.drawable.ic_n_next, "Next video", NEXT))
+            .addAction(act(R.drawable.ic_n_prev, t(R.string.video_previous), PREV))
+            .addAction(if (still) act(R.drawable.ic_n_play, t(R.string.play), TOGGLE) else act(R.drawable.ic_n_pause, t(R.string.pause), TOGGLE))
+            .addAction(act(R.drawable.ic_n_next, t(R.string.video_next), NEXT))
             .setStyle(Notification.MediaStyle().setMediaSession(m.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
     }

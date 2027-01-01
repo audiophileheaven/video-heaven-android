@@ -69,4 +69,23 @@ class LoudTest {
         assertEquals(0.9f, Loud.again(0.9f, Double.NaN, 0.0), 0f)
         assertEquals(1f / 60, Loud.again(0.2f, -60.0, 0.0), 1e-4f)
     }
+
+    /** A level is found again whatever language the app speaks: a loud one from weeks ago does not come back with a change of language. */
+    @Test fun whatADacIsKeptUnderIsTheSameInEveryLanguage() {
+        try {
+            for ((tag, _) in com.audiophileheaven.video.core.Lang.OWN) {
+                com.audiophileheaven.video.core.Lang.now = Files(tag)
+                // (as 0.6.2 kept them, letter for letter)
+                assertEquals(tag, "USB DAC 1234:5678", Loud.keyOf("", 1234, 5678, ""))
+                assertEquals(tag, "USB DAC 1234:5678 A1", Loud.keyOf("", 1234, 5678, "A1"))
+                assertEquals(tag, "DX5 II 1234:5678 A1", Loud.keyOf("DX5 II", 1234, 5678, "A1"))
+            }
+        } finally {
+            Files.speakEnglish()
+        }
+        // (and nobody gives it a name that was made for the eye)
+        val own = java.io.File("src/main/java/com/audiophileheaven/video/play/OwnDriver.kt").readText()
+        assertTrue("Loud.keyOf(plain(d)," in own)
+        assertEquals(1, Regex("Loud\\.keyOf\\(").findAll(own).count())
+    }
 }

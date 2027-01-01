@@ -1,7 +1,1047 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The app's texts, English: the source of all languages. Above each text stands a note for whoever translates it. [loudness]: a wrong word could make somebody turn the sound up. tools/texts.py helps to write and check the others. -->
 <resources>
-    <!-- In the store, on the About page and in the licences. -->
-    <string name="app_name">Audiophile Heaven Video Player</string>
-    <!-- Everywhere on the phone: under the icon, notification, recent apps, Android's own questions and lists. -->
-    <string name="app_short">Video Heaven</string>
+
+    <!-- ==== app: The names ==== -->
+    <!-- In the store, on the page "Licences" and in the settings. Stays in every language. -->
+    <string name="app_name" translatable="false">Audiophile Heaven Video Player</string>
+    <!-- Everywhere on the phone: under the icon, notification, recent apps, Android's own questions and lists. Stays in every language. -->
+    <string name="app_short" translatable="false">Video Heaven</string>
+
+    <!-- ==== common: Words used on several pages ==== -->
+    <!-- State of a switch or of a key that stays pressed (Shuffle, Repeat), told by a screen reader: it is on. -->
+    <string name="on">On</string>
+    <!-- State of a switch or of a key that stays pressed, told by a screen reader: it is off. (The choice "Off" in the menus has a text of its own.) -->
+    <string name="off">Off</string>
+    <!-- State of a key whose panel is open now, told by a screen reader. An adjective, no command. -->
+    <string name="opened">Open</string>
+    <!-- Key with an arrow at the top left of a page, told by a screen reader: one page back. -->
+    <string name="back">Back</string>
+    <!-- Key with a cross at the top right of a panel over the film, told by a screen reader. -->
+    <string name="close">Close</string>
+    <!-- Key that starts a video: in the library's bar with its word beside a triangle (one short word, one line), in the notification and for a screen reader. -->
+    <string name="play">Play</string>
+    <!-- Key that halts the video: notification, small window, screen reader. A command. -->
+    <string name="pause">Pause</string>
+    <!-- Key: the video before this one in the list. Screen reader, notification, small window. -->
+    <string name="video_previous">Previous video</string>
+    <!-- Key: the next video in the list. Screen reader, notification, small window. -->
+    <string name="video_next">Next video</string>
+    <!-- A level in per cent, of volume or brightness. %1$d is 0 to 100. With or without a space as your language writes it. Very little room. -->
+    <string name="percent">%1$d %%</string>
+    <!-- Size of a file or a folder. %1$s is the number, such as 1.4 (already written your language's way). -->
+    <string name="size_gb">%1$s GB</string>
+    <!-- Size of a file. %1$s is a whole number. -->
+    <string name="size_mb">%1$s MB</string>
+    <!-- Size of a file. %1$s is a whole number. -->
+    <string name="size_kb">%1$s kB</string>
+    <!-- A short remark behind something, on the card with technical facts: "Software (television, 25 frames shown as 50 pictures)". The brackets your language uses, with or without a space before them. -->
+    <string name="with_note">%1$s (%2$s)</string>
+    <!-- Two things in a row, for a list in one line: the separator between them (a comma and a space in English). It is used again and again for longer lists. -->
+    <string name="list_and">%1$s, %2$s</string>
+    <!-- The last two of several: names of sound formats. "no decoder for AC-4 or DTS". -->
+    <string name="list_or">%1$s or %2$s</string>
+    <!-- Part of a length told by a screen reader: "1 hour 4 minutes 36 seconds". -->
+    <plurals name="hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <!-- Part of a length told by a screen reader. -->
+    <plurals name="minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <!-- Part of a length told by a screen reader. -->
+    <plurals name="seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+    <!-- Seconds written short, on a key ("10 s") and in a message about a delay ("1.25 s"). %1$s is the number. -->
+    <string name="seconds_short">%1$s s</string>
+    <!-- Puts hours and minutes, or minutes and seconds together: "4 minutes" and "36 seconds". Only the space or whatever your language wants between them. -->
+    <string name="time_join">%1$s %2$s</string>
+    <!-- How many videos there are: a folder, the whole library, a list. -->
+    <plurals name="videos">
+        <item quantity="one">%1$d video</item>
+        <item quantity="other">%1$d videos</item>
+    </plurals>
+    <!-- Title of the settings page (large, one line), the key that opens it, and the row in the panel "More". -->
+    <string name="settings">Settings</string>
+    <!-- Row in the settings and on the empty library page: a folder with videos is chosen and added to the library. -->
+    <string name="add_folder">Add a folder</string>
+    <!-- Stands for the name of a video that has none, also in the name of a picture saved from it. -->
+    <string name="video_unnamed">Video</string>
+
+    <!-- ==== library: The first page: all videos of the phone, by folder ==== -->
+    <!-- Title of the first page, large, one line: all videos of the phone. -->
+    <string name="library_title">Videos</string>
+    <!-- Key with a magnifying glass, told by a screen reader: opens the search. -->
+    <string name="library_search">Search</string>
+    <!-- Key with an arrow, told by a screen reader: ends the search. -->
+    <string name="library_search_close">Close the search</string>
+    <!-- Stands grey in the empty search field: what can be typed. One line, about 220 dp. -->
+    <string name="library_search_hint">Name or folder</string>
+    <!-- Name of the search field, told by a screen reader. -->
+    <string name="library_search_field">Search your videos</string>
+    <!-- Key with a cross in the search field, told by a screen reader: empties the field. -->
+    <string name="library_search_clear">Clear</string>
+    <!-- Key with an arrow on the page of one folder, told by a screen reader: back to the page with all folders. -->
+    <string name="library_all_folders">All folders</string>
+    <!-- Key with a folder, told by a screen reader: Android's file picker opens, one video is chosen and played. -->
+    <string name="library_open_file">Open a file</string>
+    <!-- Key with a cross at the bar that shows how many videos are chosen, told by a screen reader: nothing is chosen any more. -->
+    <string name="library_choose_none">Choose none</string>
+    <!-- Key that plays the chosen videos, told by a screen reader. %1$s: how many and how long, such as "3 videos · 12:40". -->
+    <string name="library_play_list">Play %1$s</string>
+    <!-- A chosen video, told by a screen reader: its place in the list that is being made by hand. -->
+    <string name="library_number">Number %1$d in your list</string>
+    <!-- A video that is not chosen, told by a screen reader while a list is being made by hand. -->
+    <string name="library_not_chosen">Not in your list</string>
+    <!-- Action a screen reader offers on a video: with it begins a list of several videos to play one after the other. -->
+    <string name="library_begin_list">Begin a list with it</string>
+    <!-- Told by a screen reader behind a video's name and length: so far it was watched. %1$s such as "4 minutes 36 seconds". -->
+    <string name="library_watched_to">watched to %1$s</string>
+    <!-- Heading over a row of films that were begun and not watched to the end. One line. -->
+    <string name="library_continue">Continue Watching</string>
+    <!-- Under a film that was begun: so much of it is left. %1$s is a time such as 1:02:10. One line, about 160 dp. -->
+    <string name="library_left">%1$s left</string>
+    <!-- The same, told by a screen reader. %1$s such as "4 minutes 36 seconds". -->
+    <string name="library_left_spoken">%1$s left</string>
+    <!-- One of the five words that order the videos, told by a screen reader. %1$s is the word, such as "Newest". -->
+    <string name="library_order">Order: %1$s</string>
+    <!-- Word in the row that orders the videos in each folder: by their names. One short word. -->
+    <string name="order_name">Name</string>
+    <!-- Orders the videos: the newest files first. One short word. -->
+    <string name="order_newest">Newest</string>
+    <!-- Orders the videos: the oldest files first. One short word. -->
+    <string name="order_oldest">Oldest</string>
+    <!-- Orders the videos: those that last longest first. One short word. -->
+    <string name="order_longest">Longest</string>
+    <!-- Orders the videos: the largest files first. One short word. -->
+    <string name="order_largest">Largest</string>
+    <!-- Row at the end of the library: Android shows the app only the videos somebody picked. -->
+    <string name="library_some">Only some videos are shared with this app</string>
+    <!-- Under it: a touch opens Android's question again. -->
+    <string name="library_some_hint">Choose more, or allow all of them</string>
+    <!-- Heading when a search finds nothing. %1$s is what was typed. -->
+    <string name="library_nothing">Nothing Called “%1$s”</string>
+    <!-- Under that heading. -->
+    <string name="library_nothing_hint">The search looks at file names and folders.</string>
+    <!-- Heading of the library when the phone has no videos. -->
+    <string name="library_empty">No Videos Here Yet</string>
+    <!-- Under that heading. "Media index": Android's own list of all photos, songs and videos. -->
+    <string name="library_empty_hint">Android\'s media index lists none. A folder it leaves out can be added by hand.</string>
+    <!-- Under the row "Add a folder" on the empty page: what it can be. -->
+    <string name="library_empty_add_hint">A card, a USB drive, or a hidden folder</string>
+    <!-- The phone's memory card, as the first part of a folder's path: "SD card/Films". Short. -->
+    <string name="place_card">SD card</string>
+    <!-- The same where the phone has several and one has no name of its own. -->
+    <string name="place_card_unnamed">Card</string>
+    <!-- The phone's own storage itself, where a folder's name would stand. -->
+    <string name="place_phone">Phone storage</string>
+    <!-- Stands for a folder whose name nobody knows. -->
+    <string name="place_videos">Videos</string>
+    <!-- Stands for a folder that was added by hand and has no name. -->
+    <string name="place_folder">Folder</string>
+
+    <!-- ==== ask: The page shown before Android asks whether the app may see the videos ==== -->
+    <!-- Heading, two lines at most: the videos that lie on this phone. -->
+    <string name="ask_title">Your Videos, On This Phone</string>
+    <!-- Why the app asks. It must stay exact: the app has no internet access at all. -->
+    <string name="ask_why">To list them, the app needs to see the videos stored here. It has no internet access, so it cannot send anything about them to anybody.</string>
+    <!-- The second question Android asks. "Carry": the notification holds the play and pause keys on the lock screen. -->
+    <string name="ask_notifications">Android then asks a second question about notifications: they carry the play and pause keys on the lock screen. Both are your choice.</string>
+    <!-- Large key: Android asks now. The listener speaks: "my". -->
+    <string name="ask_show">Show my videos</string>
+    <!-- The same key after two refusals: opens the page of this app in Android's settings. -->
+    <string name="ask_settings">Open Android\'s settings</string>
+    <!-- Under that key. "Permissions" and "photos and videos" are Android's own words on its settings page: use what Android calls them in your language. -->
+    <string name="ask_refused">Android does not ask again after two refusals. In its settings, under Permissions, allow photos and videos.</string>
+    <!-- Row under the key: another way, without Android's question. -->
+    <string name="ask_folder">Or add one folder</string>
+    <!-- Under it: the app sees nothing but the folder that is chosen. -->
+    <string name="ask_folder_hint">Only that folder, chosen by you</string>
+    <!-- Row: the third way, one video is opened. -->
+    <string name="ask_file">Or open one file</string>
+
+    <!-- ==== player: The film with its keys ==== -->
+    <!-- The film itself, told by a screen reader. -->
+    <string name="player_video">Video</string>
+    <!-- While the keys are locked, told by a screen reader: a touch shows the key that unlocks them. -->
+    <string name="player_show_unlock">Show the key that unlocks</string>
+    <!-- What a touch on the film does, told by a screen reader. -->
+    <string name="player_toggle">Show or hide the controls</string>
+    <!-- Action a screen reader offers on the film. -->
+    <string name="player_play_pause">Play or pause</string>
+    <!-- Shown for a moment after that action: the film plays now. -->
+    <string name="player_playing">Playing</string>
+    <!-- Shown for a moment after that action: the film stands still now. -->
+    <string name="player_paused">Paused</string>
+    <!-- Jumps back so many seconds (5, 10, 15 or 30): screen reader, and a key beside the notification. -->
+    <plurals name="player_back_seconds">
+        <item quantity="one">Back %1$d second</item>
+        <item quantity="other">Back %1$d seconds</item>
+    </plurals>
+    <!-- Jumps ahead so many seconds (5, 10, 15 or 30): screen reader, and a key beside the notification. -->
+    <plurals name="player_ahead_seconds">
+        <item quantity="one">Ahead %1$d second</item>
+        <item quantity="other">Ahead %1$d seconds</item>
+    </plurals>
+    <!-- [loudness] Action a screen reader offers on the film: a tenth more volume. -->
+    <string name="player_louder">Louder</string>
+    <!-- [loudness] Action a screen reader offers on the film: a tenth less volume. -->
+    <string name="player_quieter">Quieter</string>
+    <!-- Action a screen reader offers on the film: a tenth more light from the screen. -->
+    <string name="player_brighter">Brighter</string>
+    <!-- Action a screen reader offers on the film: a tenth less light from the screen. -->
+    <string name="player_darker">Darker</string>
+    <!-- Shown at the top while a finger rests on the film: it plays at twice its speed until the finger is lifted. %1$s is 2×. -->
+    <string name="player_fast">%1$s while you hold</string>
+    <!-- Shown for a moment after two fingers pulled the film larger: it fills the screen, its edges are cut off. -->
+    <string name="player_fills">The picture fills the screen</string>
+    <!-- Shown for a moment after two fingers made the film smaller: all of it is seen. -->
+    <string name="player_whole">The whole picture</string>
+    <!-- Key with an arrow at the top left over the film, told by a screen reader. -->
+    <string name="player_library">Back to the library</string>
+    <!-- Told by a screen reader: the place of this video in its list. -->
+    <string name="player_video_of">Video %1$d of %2$d</string>
+    <!-- Shown for six seconds at the beginning: the film goes on where it was left. %1$s is a time such as 1:02:10. Beside it stands the key "Start over". Together at most 330 dp. -->
+    <string name="player_resumed">Resumed at %1$s</string>
+    <!-- Key beside "Resumed at ...": the film begins anew. One line. -->
+    <string name="player_start_over">Start over</string>
+    <!-- Under the film's title: the chapter that plays now. "4 of 15". Behind it stands the chapter's own name. -->
+    <string name="player_chapter_of">%1$d of %2$d</string>
+    <!-- The line that shows how far the film is, told by a screen reader. -->
+    <string name="player_position">Position</string>
+    <!-- Told by a screen reader in place of a time: the film is at its very beginning. -->
+    <string name="player_beginning">The beginning</string>
+    <!-- Told by a screen reader at that line: "4 minutes of 1 hour 30 minutes". %1$s: where the film is, or "The beginning"; %2$s: how long it is. -->
+    <string name="player_position_of">%1$s of %2$s</string>
+    <!-- Told by a screen reader at the time on the right: how long the film is. -->
+    <string name="player_length">Length %1$s</string>
+    <!-- Told by a screen reader at the time on the left, when it counts down. -->
+    <string name="player_left">%1$s left</string>
+    <!-- Told by a screen reader at the time on the left: where the film is now. -->
+    <string name="player_at">At %1$s</string>
+    <!-- Key that stays pressed: the videos of the list play in random order. -->
+    <string name="player_shuffle">Shuffle</string>
+    <!-- Key that stays pressed: after the last video the list begins again. -->
+    <string name="player_repeat">Repeat the list</string>
+    <!-- Key: the film is turned on its side or upright. -->
+    <string name="player_turn">Turn the picture</string>
+    <!-- Key with a loudspeaker: no sound from now on. -->
+    <string name="player_mute">Mute</string>
+    <!-- The same key while there is no sound: it can be heard again, as loud as before. -->
+    <string name="player_unmute">Sound on</string>
+    <!-- In place of the volume's number while there is no sound. One line, as short as "100 %" if possible. -->
+    <string name="player_muted">Muted</string>
+    <!-- The bar that sets how loud it is: screen reader, and the name of the row in the panel "Sound". -->
+    <string name="player_volume">Volume</string>
+    <!-- How loud it is, told by a screen reader. -->
+    <string name="player_volume_percent">%1$d percent</string>
+    <!-- Key shown while the controls are locked. One word or two. -->
+    <string name="player_unlock">Unlock</string>
+    <!-- The same key, told by a screen reader. -->
+    <string name="player_unlock_spoken">Unlock the controls</string>
+    <!-- Heading of a small window over the black picture: this film's picture cannot be shown, its sound goes on. -->
+    <string name="player_sound_only">Sound Only</string>
+    <!-- Heading of a small window: the video cannot be played. Below stands why. -->
+    <string name="player_cannot">This Video Cannot Play Here</string>
+    <!-- %1$s is a whole sentence that says what is wrong with the picture; behind it the good news. The film's sound goes on. -->
+    <string name="player_sound_goes_on">%1$s The sound goes on.</string>
+
+    <!-- ==== card: The information card over the film: short technical lines in small letters ==== -->
+    <!-- In place of a value: the film is just being opened. -->
+    <string name="card_opening">Opening…</string>
+    <!-- In place of a value: there is none (no picture, no sound). -->
+    <string name="card_none">None</string>
+    <!-- Name of a line, at the left, at most 66 dp wide (about 9 letters): the picture's format. -->
+    <string name="card_video">Video</string>
+    <!-- Name of a line, at most 66 dp wide: what unpacks the picture, the phone's chip or a program. -->
+    <string name="card_decoder">Decoder</string>
+    <!-- Name of a line, at most 66 dp wide: the sound's format. -->
+    <string name="card_sound">Sound</string>
+    <!-- Name of a line, at most 66 dp wide: where the sound goes. -->
+    <string name="card_output">Output</string>
+    <!-- Name of a line, at most 66 dp wide: what smooth motion does. -->
+    <string name="card_motion">Motion</string>
+    <!-- Name of a line, at most 66 dp wide: how many pictures were shown and lost. -->
+    <string name="card_render">Render</string>
+    <!-- %1$s is "Dolby Vision 5". The film's colours cannot be shown as they should be. -->
+    <string name="card_colours">%1$s: colours not right</string>
+    <!-- The picture is unpacked by the phone's own chip. -->
+    <string name="card_hardware">Hardware</string>
+    <!-- The picture is unpacked by a program on the processor. -->
+    <string name="card_software">Software</string>
+    <!-- Android mixes the film's sound with that of other apps. Behind the output's name. -->
+    <string name="card_mixer">Android\'s mixer</string>
+    <!-- How exact the sound's numbers are: 16-bit, 24-bit. -->
+    <string name="card_bits">%1$d-bit</string>
+    <!-- The sound has one channel. -->
+    <string name="card_mono">mono</string>
+    <!-- The sound has two channels. -->
+    <string name="card_stereo">stereo</string>
+    <!-- The sound has so many channels (3, 4, 5, 7 or more; 5.1 and 7.1 are written so). -->
+    <plurals name="card_channels">
+        <item quantity="one">%1$d channel</item>
+        <item quantity="other">%1$d channels</item>
+    </plurals>
+    <!-- Behind the name of the chosen look. %1$s such as 1.5: the film is shown one and a half times as large as it is. Two lines at most together. -->
+    <string name="card_enlarged">shown %1$s times its size</string>
+    <!-- How many pictures were shown since the film was opened, and how many came too late and were left out. -->
+    <string name="card_counts">%1$d shown, %2$d dropped</string>
+    <!-- Which part of the app plays the film. %1$s is "mpv" or "Android". -->
+    <string name="card_core">%1$s core</string>
+    <!-- The picture goes to the screen without our own drawing. Last in a line. -->
+    <string name="card_straight">straight to the screen</string>
+    <!-- Behind the decoder's name, in brackets: lines of an old television recording were made softer. -->
+    <string name="note_softened">comb lines softened</string>
+    <!-- Behind the decoder's name, in brackets: lines of an old television recording were taken out. -->
+    <string name="note_removed">comb lines removed</string>
+    <!-- Behind the decoder's name, in brackets: why a program does the work now. -->
+    <string name="note_hardware_failed">the hardware decoder failed</string>
+    <!-- Behind the decoder's name, in brackets: why this decoder does the work now. -->
+    <string name="note_decoder_failed">another decoder failed</string>
+    <!-- Behind the decoder's name, in brackets. An old television recording whose frames hold two moments; each frame is shown once. -->
+    <string name="note_television_once">television, each frame shown once</string>
+    <!-- Behind the decoder's name, in brackets. A cinema film inside a television recording; each frame is shown once. -->
+    <string name="note_film_once">film, each frame shown once</string>
+    <!-- Behind the decoder's name, in brackets: kind of recording, nothing more is known. -->
+    <string name="note_television">television</string>
+    <!-- Behind the decoder's name, in brackets: kind of recording, nothing more is known. -->
+    <string name="note_film">film</string>
+
+    <!-- ==== sound: The panel "Sound" over the film ==== -->
+    <!-- Title of the panel, the key that opens it, and in the delay's row what is moved. -->
+    <string name="sound_title">Sound</string>
+    <!-- Small heading: which of the film's sound tracks is heard (languages, a commentary). -->
+    <string name="sound_track">Track</string>
+    <!-- Name of a sound or subtitle track that has neither a name nor a language. -->
+    <string name="track_number">Track %1$d</string>
+    <!-- The film has no sound. Also a line on the information card. -->
+    <string name="sound_none">No sound in this file</string>
+    <!-- The phone cannot unpack this sound format. Also a line on the information card. -->
+    <string name="sound_no_decoder">No decoder on this phone</string>
+    <!-- Under the tracks: the other videos of this folder begin with the track that is chosen here. -->
+    <string name="sound_same_next">The next videos of this folder begin with the same</string>
+    <!-- Small heading: where the sound goes. -->
+    <string name="sound_output">Output</string>
+    <!-- [loudness] Under the name of the output. "Our USB driver": the app's own, it speaks with the DAC without Android. %1$s is a line such as "48 kHz, 24 bit, untouched". -->
+    <string name="sound_by_us">Our USB driver: %1$s</string>
+    <!-- Under the name of the output: Android decides where the sound goes, not this app. -->
+    <string name="sound_by_android">Android chooses the output</string>
+    <!-- [loudness] The same where the phone's volume does not reach the output (a television, an amplifier): its own volume is set on the device itself; the app's 100 % gives all there is. "There": on that output. -->
+    <string name="sound_by_android_alone">Android chooses the output. Its own volume is set there: 100 %% here is all it gives</string>
+    <!-- Row with a switch: the app speaks with a USB DAC itself. "Our own": the app's. -->
+    <string name="sound_driver">Our own USB driver</string>
+    <!-- Under that row: why Android plays the sound although the switch is on. %1$s is one of the reasons usb_why_..., a part of a sentence without a full stop. -->
+    <string name="sound_driver_why_android">Android plays the sound: %1$s</string>
+    <!-- Under that row while the switch is off. %1$s is the DAC's name. What switching it on does: nothing of Android's lies between film and DAC; the sound of other apps comes from the phone's speaker meanwhile. -->
+    <string name="sound_driver_off">%1$s gets the film\'s sound from this app, with nothing of Android\'s in between. Other apps are heard from the phone meanwhile</string>
+    <!-- Under that row: switched on, and no DAC is plugged in. -->
+    <string name="sound_driver_waits">Waits for a USB DAC</string>
+    <!-- Under that row while our driver plays: the sound of other apps comes from the phone's speaker. -->
+    <string name="sound_driver_on">Other apps are heard from the phone meanwhile</string>
+    <!-- Under that row: this film is played by Android's own player part, which cannot use our driver. -->
+    <string name="sound_driver_core">Not with Android\'s own core, which plays this film</string>
+    <!-- Under that row: as soon as the film plays, our driver does the sound. -->
+    <string name="sound_driver_soon">Takes over when the film plays</string>
+    <!-- [loudness] Said once when the switch is turned on for the first time. %1$d is a number of dB, such as 30: a new DAC begins that much below its full volume, so that nobody is startled; then the phone's volume keys set it. -->
+    <string name="sound_driver_told">From now on this app sends a film\'s sound to your USB DAC itself, without Android in between; a DAC used for the first time starts %1$d dB below full, and the volume keys take it from there.</string>
+    <!-- [loudness] Row: the volume inside the DAC itself, in dB. Keys − and + beside it. -->
+    <string name="sound_dac_volume">The DAC\'s own volume</string>
+    <!-- [loudness] Under that row: the DAC keeps what is set here after the app has gone, and other apps play at it too. "Follows": some DACs do not react. -->
+    <string name="sound_dac_volume_hint">Stays on the DAC as you leave it, for other apps too. Not every DAC follows it</string>
+    <!-- [loudness] Key − beside the DAC's volume or the safe level, told by a screen reader. %1$s is the row's name. -->
+    <string name="sound_quieter">%1$s quieter</string>
+    <!-- [loudness] Key + beside the DAC's volume, told by a screen reader. %1$s is the row's name. -->
+    <string name="sound_louder">%1$s louder</string>
+    <!-- [loudness] Key − beside "The safe level" in the settings, told by a screen reader: a new DAC begins quieter still. %1$s is the row's name. -->
+    <string name="sound_lower">%1$s lower</string>
+    <!-- [loudness] Key + beside "The safe level" in the settings, told by a screen reader: a new DAC begins louder. %1$s is the row's name. -->
+    <string name="sound_higher">%1$s higher</string>
+    <!-- Row with the keys − and +: the sound, or the subtitles, come earlier or later than the picture. -->
+    <string name="delay">Delay</string>
+    <!-- Under that row while Bluetooth headphones play: what it is good for. "The words and the lips part": one sees somebody speak before or after one hears it. -->
+    <string name="delay_hint_wireless">When the words and the lips part; remembered for these headphones</string>
+    <!-- Under that row: what it is good for. -->
+    <string name="delay_hint_sound">For Bluetooth headphones; remembered for this output</string>
+    <!-- Under that row: what is set. %1$s is a time such as "150 ms" or "1.25 s": the sound comes that much before the picture. -->
+    <string name="delay_sound_earlier">Sound %1$s earlier on this output</string>
+    <!-- The same, the other way: the sound comes that much after the picture. -->
+    <string name="delay_sound_later">Sound %1$s later on this output</string>
+    <!-- The same row in the panel "Subtitles": what it is good for. "The words": the subtitles. -->
+    <string name="delay_hint_subs">When the words come early or late; for this video</string>
+    <!-- What is set: the subtitles come that much earlier. %1$s such as "150 ms". -->
+    <string name="delay_subs_earlier">Subtitles %1$s earlier in this video</string>
+    <!-- What is set: the subtitles come that much later. %1$s such as "150 ms". -->
+    <string name="delay_subs_later">Subtitles %1$s later in this video</string>
+    <!-- Key − of the delay, told by a screen reader. %1$s is "Sound" or "Subtitles". -->
+    <string name="delay_earlier">%1$s earlier</string>
+    <!-- Key + of the delay, told by a screen reader. %1$s is "Sound" or "Subtitles". -->
+    <string name="delay_later">%1$s later</string>
+    <!-- The delay itself, told by a screen reader. %1$s: "Sound" or "Subtitles"; %2$s such as "+150 ms". -->
+    <string name="delay_value">%1$s: %2$s</string>
+    <!-- The same where a touch on the value takes the delay away again. -->
+    <string name="delay_value_zero">%1$s: %2$s. Back to zero</string>
+    <!-- One of several choices in a row, told by a screen reader. %1$s is the row's name, %2$s the choice: "Speed: 2×". -->
+    <string name="choice">%1$s: %2$s</string>
+
+    <!-- ==== subs: The panel "Subtitles" ==== -->
+    <!-- Title of the panel, the key that opens it, a heading in the settings, and in the delay's row what is moved. -->
+    <string name="subs_title">Subtitles</string>
+    <!-- First row: no subtitles. -->
+    <string name="subs_off">Off</string>
+    <!-- Under a subtitle track: it lies inside the video's file. %1$s is its format, such as SRT. -->
+    <string name="subs_in_file">In the file (%1$s)</string>
+    <!-- The same for subtitles that are pictures, not text: only the part of the app called "mpv core" can show them. %1$s such as PGS. -->
+    <string name="subs_in_file_pictures">In the file (%1$s): pictures, which only the mpv core shows</string>
+    <!-- Under a subtitle track: it comes from a file of its own beside the video. %1$s is its format. -->
+    <string name="subs_from_file">From a subtitle file (%1$s)</string>
+    <!-- Row: Android's file picker opens. -->
+    <string name="subs_add">Add a subtitle file…</string>
+    <!-- Under it: the kinds of files that work. Names of formats. -->
+    <string name="subs_add_hint">SRT, ASS or WebVTT</string>
+    <!-- Row with four choices: how large the subtitles are. -->
+    <string name="subs_size">Size</string>
+    <!-- Choice for the subtitles' size. Short. -->
+    <string name="subs_smaller">Smaller</string>
+    <!-- Choice for the subtitles' size: as usual. Short. -->
+    <string name="subs_normal">Normal</string>
+    <!-- Choice for the subtitles' size. Short. -->
+    <string name="subs_larger">Larger</string>
+    <!-- Choice for the subtitles' size. Short. -->
+    <string name="subs_largest">Largest</string>
+    <!-- Row with three choices: what makes the subtitles readable on a bright picture. -->
+    <string name="subs_style">Style</string>
+    <!-- Choice: a soft shadow behind the letters. Short. -->
+    <string name="subs_shadow">Shadow</string>
+    <!-- Choice: a dark line around the letters. Short. -->
+    <string name="subs_outline">Outline</string>
+    <!-- Choice: a dark box behind the letters. Short. -->
+    <string name="subs_box">Box</string>
+
+    <!-- ==== more: The panel "More" ==== -->
+    <!-- Title of the panel, and the key with three dots that opens it. -->
+    <string name="more_title">More</string>
+    <!-- Row: how fast the film plays (0.5× to 2×). -->
+    <string name="more_speed">Speed</string>
+    <!-- Row with two choices: how the film fits the screen. Also a heading in the settings. -->
+    <string name="more_picture">Picture</string>
+    <!-- Choice: all of the picture is seen, with black bars. Short. -->
+    <string name="more_whole">Whole</string>
+    <!-- Choice: the picture fills the screen, its edges are cut off. Short. -->
+    <string name="more_filled">Filled</string>
+    <!-- Name of a feature of ours: our programs make the picture clearer. Stays "Clarity" in every language. Also a line on the information card. -->
+    <string name="more_clarity">Clarity</string>
+    <!-- Row: how many pictures a second are shown. -->
+    <string name="more_motion">Motion</string>
+    <!-- First choice of that row: only the film's own pictures, nothing added. Short. The others are 60 and 120. -->
+    <string name="more_as_filmed">As filmed</string>
+    <!-- Row with a bar: how bright the screen is while the film plays. -->
+    <string name="more_brightness">Brightness</string>
+    <!-- Key in that row: the screen is as bright as the phone itself has it. One short word. -->
+    <string name="more_brightness_phone">Phone\'s</string>
+    <!-- The same key, told by a screen reader. -->
+    <string name="more_brightness_phone_spoken">Brightness as the phone has it</string>
+    <!-- Row: a part of the film plays again and again. The first touch sets where it begins. -->
+    <string name="more_part">Repeat a part</string>
+    <!-- The same row after the first touch: the second sets where the part ends. -->
+    <string name="more_part_end">End the part here</string>
+    <!-- The same row while the part repeats. -->
+    <string name="more_part_stop">Stop repeating</string>
+    <!-- Under it, before the first touch. -->
+    <string name="more_part_hint">Tap where it begins, then where it ends</string>
+    <!-- Under it, after the first touch. %1$s is a time such as 12:40. -->
+    <string name="more_part_begins">It begins at %1$s</string>
+    <!-- Under it while the part repeats: from when to when. Two times. -->
+    <string name="more_part_from_to">%1$s to %2$s</string>
+    <!-- Row with four choices: the film pauses by itself after a while. -->
+    <string name="more_sleep">Sleep timer</string>
+    <!-- Choice: no sleep timer. Short. -->
+    <string name="more_sleep_off">Off</string>
+    <!-- Choice. Short. -->
+    <string name="more_sleep_15">15 min</string>
+    <!-- Choice. Short. -->
+    <string name="more_sleep_30">30 min</string>
+    <!-- Choice. Short. -->
+    <string name="more_sleep_60">1 hour</string>
+    <!-- [loudness] Under the choices: the film pauses in so many minutes, in the last seconds the sound gets quieter and quieter. -->
+    <plurals name="more_sleep_hint">
+        <item quantity="one">Pauses in %1$d min, the sound goes out slowly</item>
+        <item quantity="other">Pauses in %1$d min, the sound goes out slowly</item>
+    </plurals>
+    <!-- Row with a switch: this video plays to its end and the next one does not begin. -->
+    <string name="more_sleep_end">Stop after this video</string>
+    <!-- Under it. -->
+    <string name="more_sleep_end_hint">The next one does not start</string>
+    <!-- Row: the picture that stands on the screen now is saved as a photo. -->
+    <string name="more_save">Save this picture</string>
+    <!-- Under it. %1$s is the folder: "Pictures, Video Heaven". -->
+    <string name="more_save_hint">As large as the film has it, without the controls. In %1$s</string>
+    <!-- Where saved pictures lie: the folder on the phone is called "Pictures" in every language (files apps show folders by their real names), in it ours. %1$s is "Video Heaven". Write Pictures/%1$s. -->
+    <string name="pictures_folder">Pictures, %1$s</string>
+    <!-- Row with a switch: shows the card with technical facts over the film. -->
+    <string name="more_info">Information</string>
+    <!-- Under it: what stands on the card. -->
+    <string name="more_info_hint">Codecs, decoder, frames</string>
+    <!-- Row: the film goes on in Android's small window. -->
+    <string name="more_window">Small window</string>
+    <!-- Under it. -->
+    <string name="more_window_hint">The video over your other apps</string>
+    <!-- Row: no touch does anything until the key "Unlock" is pressed. "Controls": all keys over the film. -->
+    <string name="more_lock">Lock the controls</string>
+    <!-- Under it. -->
+    <string name="more_lock_hint">Touches do nothing until you unlock</string>
+    <!-- Title of the panel with the film's chapters, and the key that opens it. -->
+    <string name="chapters_title">Chapters</string>
+    <!-- Name of a chapter that has none. -->
+    <string name="chapter_number">Chapter %1$d</string>
+    <!-- Title of the panel with the videos that play one after the other, and the key that opens it. -->
+    <string name="playlist_title">Playlist</string>
+    <!-- Under the video that plays now, in that panel. One line. -->
+    <string name="playlist_now">Now playing</string>
+
+    <!-- ==== clarity: The choices of "Clarity" and the line under them. Two to five short lines of room ==== -->
+    <!-- Choice: nothing is done to the picture. Short, about 10 letters. -->
+    <string name="clarity_original">Original</string>
+    <!-- Under the choices when "Original" is chosen. -->
+    <string name="clarity_original_line">The picture exactly as the file has it.</string>
+    <!-- Choice: even areas such as a sky are shown without visible steps. Short, about 10 letters. -->
+    <string name="clarity_clean">Clean</string>
+    <!-- Under the choices when "Clean" is chosen. "Steps in their shades": stripes where a dark wall goes slowly from grey to black. -->
+    <string name="clarity_clean_line">Skies and dark walls without steps in their shades.</string>
+    <!-- Choice: for films with real people. Short, about 10 letters. -->
+    <string name="clarity_detail">Detail</string>
+    <!-- Under the choices when "Detail" is chosen. "Clean" is the other choice's name: use your word for it. -->
+    <string name="clarity_detail_line">Restores fine detail in films with real people and places, where they are enlarged. Clean is in it.</string>
+    <!-- Choice: for animation and drawings. Short, about 10 letters. ("Drawn" as in "drawn by hand".) -->
+    <string name="clarity_drawn">Drawn</string>
+    <!-- Under the choices when "Drawn" is chosen. "Clean" is the other choice's name: use your word for it. -->
+    <string name="clarity_drawn_line">For animation and drawings: firmer lines. Clean is in it.</string>
+    <!-- Under the choices: this look needs the part of the app called "mpv core"; now Android's own part plays the film. -->
+    <string name="clarity_core">Only the mpv core does this; Android\'s own plays now.</string>
+    <!-- Under the choices: the phone is too slow. %1$s: the look that is drawn instead; %2$s: the look that was chosen. -->
+    <string name="clarity_late">Too much for this phone with this film: %1$s is drawn. Tap %2$s to try again.</string>
+    <!-- Under the choices: the phone is too warm. %1$s: the look that is drawn instead; %2$s: the look that was chosen. -->
+    <string name="clarity_warm">The phone is warm: %1$s is drawn, until the next film. Tap %2$s to try again.</string>
+    <!-- Under the choices of Clarity and of Motion: nothing is done while Android's battery saver is on. -->
+    <string name="clarity_saver">Rests while battery saver is on.</string>
+    <!-- Under the choices: the phone's graphics chip cannot do it. %1$s: the look that is drawn instead. -->
+    <string name="clarity_cannot">This phone\'s graphics do not draw it: %1$s is drawn.</string>
+    <!-- Under the choices when "Detail" is chosen and the film is hardly enlarged, so there is nothing to do. %1$s is a number such as 1.1; 1.3 is the limit (write it your language's way). "Clean" is the other choice's name. -->
+    <string name="clarity_small">Rests with this film, which is shown at %1$s times its size: it works from 1.3. Clean is drawn.</string>
+    <!-- Under the choices when nothing is done: what the other three cost. -->
+    <string name="clarity_cost_others">The others ask more of the phone: it gets warmer and uses more battery.</string>
+    <!-- Under the choices: what the chosen look costs. -->
+    <string name="clarity_cost">It asks more of the phone, which gets warmer and uses more battery.</string>
+    <!-- Under the choices: one look is not among them, the phone's graphics chip cannot draw it. %1$s is its name. -->
+    <string name="clarity_missing_1">%1$s is not offered: this phone\'s graphics cannot draw it.</string>
+    <!-- The same for two looks. -->
+    <string name="clarity_missing_2">%1$s and %2$s are not offered: this phone\'s graphics cannot draw them.</string>
+    <!-- The same for three looks. -->
+    <string name="clarity_missing_3">%1$s and %2$s and %3$s are not offered: this phone\'s graphics cannot draw them.</string>
+    <!-- Shown for a moment: the phone is too slow for a look, a simpler one is drawn. %1$s: the look that was chosen; %2$s: the one drawn now. -->
+    <string name="clarity_said_late">%1$s is too much for this film here: now %2$s</string>
+    <!-- The same while smooth motion runs too: both together are too much. -->
+    <string name="clarity_said_beside">%1$s is too much beside smooth motion here: now %2$s</string>
+    <!-- Shown for a moment. %1$s is the look drawn now. -->
+    <string name="clarity_said_warm">The phone gets warm: the picture is now %1$s</string>
+    <!-- Shown for a moment. "Original" is the choice's name: use your word for it. -->
+    <string name="clarity_said_saver">Battery saver: the picture is Original until it is off</string>
+    <!-- Shown for a moment. %1$s: the look that was chosen; %2$s: the one drawn now. -->
+    <string name="clarity_said_cannot">This phone\'s graphics do not draw %1$s: now %2$s</string>
+    <!-- Shown for a moment when a look is chosen for the first time. %1$s is its name. -->
+    <string name="clarity_getting_ready">Getting %1$s ready: the first time takes a moment</string>
+
+    <!-- ==== motion: The choices of "Motion" and the line under them. The app makes new pictures between the film's own, so that movement looks smooth ==== -->
+    <!-- Under the choices: nothing is added. -->
+    <string name="motion_filmed_line">The film\'s own pictures, each at its time.</string>
+    <!-- Under the choices: this needs the part of the app called "mpv core"; now Android's own part plays the film. -->
+    <string name="motion_core">Only with the mpv core; Android\'s own plays now.</string>
+    <!-- Under the choices: the phone's graphics chip cannot do it. %1$s is a technical reason, a part of a sentence without a full stop. -->
+    <string name="motion_cannot">This phone\'s graphics do not do it: %1$s.</string>
+    <!-- Such a reason: the graphics need OpenGL ES 3.1, and this phone has an older one. %1$s is the phone's own version line. -->
+    <string name="motion_why_es">needs OpenGL ES 3.1: this is %1$s</string>
+    <!-- Such a reason: it was tried once, and no new picture came. -->
+    <string name="motion_why_none_came">no picture in between came</string>
+    <!-- Such a reason: the phone's graphics program makes mistakes, movement gets lost. -->
+    <string name="motion_why_loses">their driver loses the movement</string>
+    <!-- Such a reason in the graphics chip's own English words, which are not translated. If your sentence needs it, put something around them, such as "it says: %1$s". -->
+    <string name="motion_why_raw">%1$s</string>
+    <!-- Under the choices: %1$s is what it does now: "as filmed" or "at 60 pictures a second" (motion_now_...). -->
+    <string name="motion_warm">The phone is warm: %1$s, until it has cooled down.</string>
+    <!-- Under the choices: the phone is too slow, nothing is added. %1$s is the chosen number, 60 or 120: a touch on it tries again. -->
+    <string name="motion_late">As filmed: it was too much for this phone with this film. Tap %1$s to try again.</string>
+    <!-- Under the choices: subtitles that are part of the picture would be bent by the new pictures. -->
+    <string name="motion_words">Rests: these subtitles are drawn into the picture and would bend with it.</string>
+    <!-- Under the choices: the film itself has 60 or more pictures a second. -->
+    <string name="motion_enough">This film has %1$d pictures a second already: nothing is added.</string>
+    <!-- Under the choices: fewer pictures than chosen. %1$d: so many are shown; %2$s is the chosen number, 60 or 120. -->
+    <string name="motion_less">New pictures, %1$d a second: more was too much here. Tap %2$s to try again.</string>
+    <!-- The same, and they are drawn with fewer points. -->
+    <string name="motion_less_smaller">New pictures, %1$d a second, drawn smaller: more was too much here. Tap %2$s to try again.</string>
+    <!-- Under the choices, for a few seconds. -->
+    <string name="motion_warming">Getting ready. The first time takes a few seconds.</string>
+    <!-- Under the choices: the phone's screen itself shows no more than %1$d pictures a second. -->
+    <string name="motion_screen">New pictures between the film\'s own, %1$d a second: this screen draws no more now.</string>
+    <!-- Under the choices: it works as chosen. -->
+    <string name="motion_runs">New pictures between the film\'s own, %1$d a second: movement gets smooth.</string>
+    <!-- The same, and the new pictures are drawn with fewer points. -->
+    <string name="motion_runs_smaller">New pictures between the film\'s own, %1$d a second, drawn smaller: movement gets smooth.</string>
+    <!-- Part of a sentence behind a colon or "now": what smooth motion does now: nothing, the film as it is. See motion_warm, motion_said_late, motion_said_warm. -->
+    <string name="motion_now_filmed">as filmed</string>
+    <!-- The same: so many pictures a second. -->
+    <string name="motion_now_rate">at %1$d pictures a second</string>
+    <!-- The same, drawn with fewer points. -->
+    <string name="motion_now_rate_smaller">at %1$d pictures a second, drawn smaller</string>
+    <!-- Shown for a moment: the phone is too slow. %1$s is motion_now_... -->
+    <string name="motion_said_late">Smooth motion is too much for this film here: now %1$s</string>
+    <!-- Shown for a moment. %1$s is motion_now_... -->
+    <string name="motion_said_warm">The phone gets warm: movement is now %1$s</string>
+    <!-- Shown for a moment: nothing is added while Android's battery saver is on. -->
+    <string name="motion_said_saver">Battery saver: movement is as filmed until it is off</string>
+    <!-- Shown for a moment when a film begins. "More" and "Motion" are the names of the panel and its row: use your words for them. %1$s is 60 or 120: a touch on it tries again. -->
+    <string name="motion_said_rests">Smooth motion rests for this film: too much for this phone before. More, Motion, %1$s tries again</string>
+    <!-- Shown once after the app was ended by Android while smooth motion began. -->
+    <string name="motion_said_ended">The app ended while smooth motion was getting started. It is off now, and not offered on this phone for the time being</string>
+    <!-- On the information card, behind "Motion". Two lines of about 30 letters. Nothing is added, because Android's own part plays the film. -->
+    <string name="motion_card_core">as filmed: Android\'s core</string>
+    <!-- On the card: nothing is added, this phone cannot do it. -->
+    <string name="motion_card_cannot">as filmed: not on this phone</string>
+    <!-- On the card: nothing is added while battery saver is on. -->
+    <string name="motion_card_saver">as filmed: battery saver</string>
+    <!-- On the card: nothing is added, the phone is warm. -->
+    <string name="motion_card_warm">as filmed: phone is warm</string>
+    <!-- On the card: nothing is added, the phone is too slow for it. -->
+    <string name="motion_card_late">as filmed: too slow here</string>
+    <!-- On the card: nothing is added because of subtitles that are part of the picture. -->
+    <string name="motion_card_words">as filmed: drawn subtitles</string>
+    <!-- On the card: it begins in a few seconds. -->
+    <string name="motion_card_warming">getting ready</string>
+    <!-- On the card: the film has so many pictures a second itself. -->
+    <string name="motion_card_enough">as filmed: has %1$d already</string>
+    <!-- On the card: it has just begun. -->
+    <string name="motion_card_begins">begins</string>
+    <!-- On the card: %1$d of %2$d pictures a second are made. -->
+    <string name="motion_card_made">%1$d of %2$d a second</string>
+    <!-- On the card: the same, drawn with fewer points. -->
+    <string name="motion_card_smaller">%1$d of %2$d a second, smaller</string>
+    <!-- On the card: %1$d of %2$d pictures a second; %3$d per cent of them are two pictures laid over each other. -->
+    <string name="motion_card_blended">%1$d of %2$d, %3$d %% blended</string>
+
+    <!-- ==== comb: Deinterlacing: old television recordings show fine horizontal lines ("comb lines") where something moves; the app takes them out ==== -->
+    <!-- Row in the panel "More" and in the settings. Use the word players and televisions use in your language. -->
+    <string name="comb_title">Deinterlacing</string>
+    <!-- Choice: the app looks for itself. About 9 letters: all four choices should stand in one line. -->
+    <string name="comb_automatic">Automatic</string>
+    <!-- Choice: nothing is done. Short. -->
+    <string name="comb_off">Off</string>
+    <!-- Choice: recordings of a television camera, two moments in each frame. Short. -->
+    <string name="comb_television">Television</string>
+    <!-- Choice: a cinema film inside a television recording. Short. -->
+    <string name="comb_film">Film</string>
+    <!-- Key beside the choices: if movement shakes, the two halves of each frame are in the wrong order; this changes their order. -->
+    <string name="comb_swap">Swap lines</string>
+    <!-- Under the choices. "Its": the video's. -->
+    <string name="comb_looking">Looking at a few of its pictures for comb lines.</string>
+    <!-- Under the choices. -->
+    <string name="comb_nothing">Nothing to do: this video has no comb lines.</string>
+    <!-- Under the choices. "As the file says": the file itself states how it is to be shown. -->
+    <string name="comb_unread">Its pictures could not be looked at. It is shown as the file says.</string>
+    <!-- Under the choices when "Off" is chosen. -->
+    <string name="comb_off_line">Off: shown as the file has it.</string>
+    <!-- Under the choices: switched off in the settings for every video. "Here": in this panel. -->
+    <string name="comb_off_all">Off for all videos, in Settings. A choice here is for this one.</string>
+    <!-- Under the choices when "Off" is chosen and there are comb lines. "Automatic" is the choice's name. -->
+    <string name="comb_off_lines">Off, though this video has comb lines. Automatic takes them out.</string>
+    <!-- Under the choices: %1$s is comb_does_..., what was found and what is done. -->
+    <string name="comb_found">Found: %1$s.</string>
+    <!-- Under the choices after one was chosen by hand: %1$s is comb_does_... (its first letter is made large). "Swap the lines": the key beside the choices. -->
+    <string name="comb_does">%1$s. Movement shakes? Swap the lines.</string>
+    <!-- What was found, a part of a sentence. -->
+    <string name="comb_does_none">no comb lines</string>
+    <!-- What was found and what is done, a part of a sentence: %1$d frames a second become %2$d pictures, twice as many. -->
+    <string name="comb_does_television">television, %1$d frames shown as %2$d pictures</string>
+    <!-- The same where nobody knows how many frames there are. -->
+    <string name="comb_does_television_two">television, two pictures for each frame</string>
+    <!-- A cinema film inside a television recording: %1$d frames a second become %2$d pictures, fewer than before. -->
+    <string name="comb_does_film">film, %1$d frames shown as %2$d pictures</string>
+    <!-- A cinema film whose frames were cut into two halves. -->
+    <string name="comb_does_film_halves">film, its halves put together again</string>
+    <!-- Under the choices: a video made of several kinds. %1$s is comb_does_..., what is done at this moment. -->
+    <string name="comb_mixed_film">Partly film. Now %1$s.</string>
+    <!-- The same. -->
+    <string name="comb_mixed_television">Partly television. Now %1$s.</string>
+    <!-- The same, film first. -->
+    <string name="comb_mixed_film_television">Partly film, partly television. Now %1$s.</string>
+    <!-- The same, television first. -->
+    <string name="comb_mixed_television_film">Partly television, partly film. Now %1$s.</string>
+    <!-- Under the choices: the phone is too slow for all pictures. %1$d pictures a second are shown, without comb lines. %2$s is the name of the choice: a touch on it tries again. -->
+    <string name="comb_light">Too much for this phone: %1$d pictures, still without comb lines. Tap %2$s to try again.</string>
+    <!-- The same where nobody knows how many frames there are. %1$s is the name of the choice. -->
+    <string name="comb_light_one">Too much for this phone: one picture for each frame, still without comb lines. Tap %1$s to try again.</string>
+    <!-- Shown for a moment after a choice: %1$s is comb_said_... or comb_does_... The word before the colon is the row's name. -->
+    <string name="comb_said">Deinterlacing: %1$s</string>
+    <!-- What was chosen, small letters: see comb_said. -->
+    <string name="comb_said_off">off</string>
+    <!-- What was chosen: see comb_said. -->
+    <string name="comb_said_automatic">automatic</string>
+    <!-- What was chosen, and that this place of the video needs nothing: see comb_said. -->
+    <string name="comb_said_nothing">automatic, nothing to do here</string>
+    <!-- Shown for a moment: %1$d pictures a second are too many, now it is %2$d. -->
+    <string name="comb_said_slow">%1$d pictures a second are too much for this phone: now %2$d</string>
+    <!-- Shown for a moment: making whole frames of the halves is too much work; an easier way is used now. -->
+    <string name="comb_said_slow_film">Putting this film together is too much for this phone: now the lighter way</string>
+
+    <!-- ==== usb: The app's own driver for USB DACs: what it says of itself ==== -->
+    <!-- Stands for the name of a DAC that tells none. -->
+    <string name="usb_dac">USB DAC</string>
+    <!-- Behind "Our USB driver:": it has the DAC and waits for the film's sound. -->
+    <string name="usb_ready">Ready</string>
+    <!-- How the sound leaves the phone: %1$s such as "48 kHz", %2$d such as 24. -->
+    <string name="usb_form">%1$s, %2$d bit</string>
+    <!-- That form, then what is done to the sound: two parts of a line with a semicolon between them. -->
+    <string name="usb_line">%1$s; %2$s</string>
+    <!-- Behind the form: not one number of the sound is changed on its way. Never say more than that. -->
+    <string name="usb_untouched">untouched</string>
+    <!-- What is done to the sound: the film plays faster or slower. %1$s such as 1.5×. -->
+    <string name="usb_speed">at %1$s</string>
+    <!-- What is done to the sound: the channels are mixed into fewer, because the DAC has no more. -->
+    <string name="usb_folded">%1$d channels folded to %2$d</string>
+    <!-- What is done to the sound: its sample rate is changed, %1$s such as "44.1 kHz" into %2$s such as "48 kHz". -->
+    <string name="usb_resampled">%1$s made %2$s</string>
+    <!-- What is done to the sound: the DAC takes fewer bits. -->
+    <string name="usb_rounded">rounded to %1$d bit</string>
+    <!-- [loudness] What is done to the sound: the app itself sets the volume (not the DAC, not Android). -->
+    <string name="usb_by_app">volume by the app</string>
+    <!-- [loudness] What is done to the sound: for a short while it is quieter (somebody speaks, or the sound comes up slowly). -->
+    <string name="usb_lowered">lowered for a moment</string>
+    <!-- Where the sound comes from: a format that threw parts of the sound away. %1$s such as AAC. -->
+    <string name="usb_decoded">decoded from %1$s</string>
+    <!-- Why Android plays the sound, behind "Android plays the sound:". "It": using the DAC; the person touched "no" in Android's question. "This": the switch in the same row. -->
+    <string name="usb_why_refused">you did not allow it. Turn this off and on to be asked again</string>
+    <!-- Why Android plays the sound. "It": the DAC. -->
+    <string name="usb_why_not_open">Android does not open it</string>
+    <!-- Why Android plays the sound: what the DAC tells of itself cannot be read. -->
+    <string name="usb_why_settings">its settings cannot be read</string>
+    <!-- Why Android plays the sound: the DAC tells nothing of itself. -->
+    <string name="usb_why_silent">it does not say what it is</string>
+    <!-- Why Android plays the sound: no part of the DAC takes sound from our driver. -->
+    <string name="usb_why_nothing">nothing on it plays sound for our driver</string>
+    <!-- Why Android plays the sound: Android keeps the DAC for itself. -->
+    <string name="usb_why_held">Android does not let go of it</string>
+    <!-- Why Android plays the sound: it was tried and did not work. -->
+    <string name="usb_why_not_ours">it does not play through our driver</string>
+    <!-- Why Android plays the sound, in the driver's own English words, which are not translated. If your sentence needs it, put something around them, such as "the driver says: %1$s". -->
+    <string name="usb_why_raw">%1$s</string>
+    <!-- First sentence of a message, shown for a moment. %1$s is the DAC's name. -->
+    <string name="usb_said_refused">%1$s does not play through our USB driver.</string>
+    <!-- First sentence of a message: our driver tried to take the DAC. %1$s is its name. -->
+    <string name="usb_said_could_not">Our USB driver could not take %1$s.</string>
+    <!-- First sentence of a message: our driver gave the DAC back, and Android does not use it yet. %1$s is its name. -->
+    <string name="usb_said_not_back">Android has not taken %1$s back yet.</string>
+    <!-- [loudness] The second sentence of that message, or alone: from now on Android plays the film's sound, as loud as Android's own volume is set, which can be much louder than before. -->
+    <string name="usb_said_android">Android plays the sound now, at its own volume.</string>
+    <!-- [loudness] The same while the film stands still: it goes on only when the person presses play. -->
+    <string name="usb_said_android_paused">Android plays the sound now, at its own volume. Press play to go on.</string>
+    <!-- Two whole sentences one after the other. Only what your language puts between them (nothing in Japanese and Chinese). -->
+    <string name="sentences">%1$s %2$s</string>
+    <!-- Shown for a moment: the DAC's plug was pulled out, the film stands still. %1$s is the DAC's name. -->
+    <string name="usb_said_unplugged">%1$s was unplugged</string>
+
+    <!-- ==== output: Where the sound goes, as Android tells it ==== -->
+    <!-- The sound goes to this phone, nothing more is known. -->
+    <string name="output_phone">This phone</string>
+    <!-- The phone's own loudspeaker. -->
+    <string name="output_speaker">Phone speaker</string>
+    <!-- Headphones with a plug. -->
+    <string name="output_wired">Wired headphones</string>
+    <!-- A television or an amplifier at an HDMI cable. -->
+    <string name="output_tv">TV or receiver</string>
+    <!-- Something else. -->
+    <string name="output_other">Another output</string>
+
+    <!-- ==== say: Messages shown for a moment at the top of the film: one to three lines ==== -->
+    <!-- Two messages at once: both became less, movement and picture. Two sentences that have no full stop of their own; only what your language puts between them. -->
+    <string name="say_both">%1$s. %2$s</string>
+    <!-- The speed that was set just now. %1$s such as 1.5×. -->
+    <string name="say_speed">Speed %1$s</string>
+    <!-- The sound's delay was taken away: sound and picture come together. Behind it stands the output's name. -->
+    <string name="say_sound_sync">Sound in sync</string>
+    <!-- What was set just now: the sound comes that much before the picture. %1$s such as "150 ms". Behind it stands the output's name. -->
+    <string name="say_sound_earlier">Sound %1$s earlier</string>
+    <!-- What was set just now: the sound comes that much after the picture. %1$s such as "150 ms". Behind it stands the output's name. -->
+    <string name="say_sound_later">Sound %1$s later</string>
+    <!-- What was set just now: the subtitles come that much earlier. %1$s such as "150 ms". -->
+    <string name="say_subs_earlier">Subtitles %1$s earlier</string>
+    <!-- What was set just now: the subtitles come that much later. %1$s such as "150 ms". -->
+    <string name="say_subs_later">Subtitles %1$s later</string>
+    <!-- The subtitles' delay was taken away. -->
+    <string name="say_subs_sync">Subtitles on their own timing</string>
+    <!-- A subtitle file was added. %1$s is its name. -->
+    <string name="say_subs_added">Subtitles: %1$s</string>
+    <!-- The key "next" was pressed, and the list has only this video. -->
+    <string name="say_list_one">The only video in this list</string>
+    <!-- The key "next" was pressed at the end of the list. -->
+    <string name="say_list_last">Last video in the list</string>
+    <!-- The key "previous" was pressed at the beginning of the list. -->
+    <string name="say_list_first">First video in the list</string>
+    <!-- The videos of the list play in random order from now on. -->
+    <string name="say_shuffled">Shuffled</string>
+    <!-- They play in their usual order again. -->
+    <string name="say_in_order">In order again</string>
+    <!-- The key "Repeat the list" was switched on. -->
+    <string name="say_repeat_on">The list starts over at its end</string>
+    <!-- The key "Repeat the list" was switched off. -->
+    <string name="say_repeat_off">Stops after the last video</string>
+    <!-- Another app hands the video over bit by bit: one can only watch it from beginning to end. -->
+    <string name="say_no_seek">This video comes piece by piece from another app: no way to another place in it</string>
+    <!-- The file is broken or has no index: the place that was wanted is not found in time. Two times such as 1:02:10. -->
+    <string name="say_seek_slow">%1$s takes too long to reach in this file. Play goes on at %2$s</string>
+    <!-- The same where it failed. Two times. -->
+    <string name="say_seek_failed">This file could not go to %1$s. Play goes on at %2$s</string>
+    <!-- The same at the opening of a film that was to go on at %1$s. -->
+    <string name="say_seek_start">%1$s takes too long to reach in this file. Play starts at its beginning</string>
+    <!-- The first touch on "Repeat a part". %1$s is a time. -->
+    <string name="say_part_begins">The part begins at %1$s</string>
+    <!-- The part no longer repeats, the film goes on. -->
+    <string name="say_part_over">The video plays on</string>
+    <!-- The two places lie too close together. -->
+    <string name="say_part_short">A part is half a second or longer</string>
+    <!-- The part repeats now. Two times: from when to when. -->
+    <string name="say_part_repeats">%1$s to %2$s, again and again</string>
+    <!-- The sleep timer was ended because somebody is watching. -->
+    <string name="say_sleep_off">Sleep timer off</string>
+    <!-- Shown when one comes back: why the film stands still. -->
+    <string name="say_sleep_paused">Paused by the sleep timer</string>
+    <!-- A picture of the film was saved as a photo. %1$s is the folder: "Pictures, Video Heaven". -->
+    <string name="say_picture_saved">Picture saved in %1$s</string>
+    <!-- It could not be saved. -->
+    <string name="say_picture_failed">The picture could not be saved</string>
+    <!-- The film has no picture. -->
+    <string name="say_picture_none">There is no picture to save</string>
+    <!-- The phone's graphics chip gives no picture to save. -->
+    <string name="say_picture_graphics">This phone\'s graphics cannot hand the picture over</string>
+    <!-- Android refused the small window. -->
+    <string name="say_no_window">Android allows no small window for this app right now</string>
+    <!-- The device has no app with which a file could be chosen. -->
+    <string name="say_no_picker">This device has no app for choosing files</string>
+    <!-- The device has no app for web pages. -->
+    <string name="say_no_browser">This device has no browser</string>
+    <!-- Another app uses the sound alone, as a telephone call does: the film does not start. "It": the other app. -->
+    <string name="say_sound_held">Another app holds the sound (a call?). Try again when it is done.</string>
+    <!-- [loudness] Android itself keeps the volume at 0 (silent) for the moment, whatever is pressed. -->
+    <string name="say_volume_held">Android holds the volume at 0 right now</string>
+    <!-- [loudness] The phone's volume does not reach this output (a television, an amplifier). %1$s is its name. 100 % in the app gives all the app can give; how loud it is, is set on the device itself. "There": on that output. -->
+    <string name="say_volume_there">%1$s: 100 %% is all it gives. Its own volume is set there</string>
+    <!-- After "Forget where I stopped": the places in all films are gone. -->
+    <string name="say_places_forgotten">All places forgotten</string>
+    <!-- A film made only for televisions with Dolby Vision ("profile 5"). -->
+    <string name="say_dolby_colours">This film is made for Dolby Vision screens (profile 5). Its colours cannot be shown rightly here</string>
+    <!-- The same, with a way out. "Automatic", "Settings" and "Player core" are names in this app: use your words for them. -->
+    <string name="say_dolby_core">This film is made for Dolby Vision screens (profile 5). Android\'s own core shows its colours wrong: choose Automatic in Settings, Player core</string>
+    <!-- The film stutters: for its colours to be right a program does what the phone's chip would do faster. -->
+    <string name="say_dolby_heavy">Too much for this phone: this film loses pictures. It is made for Dolby Vision, so it is decoded without the phone\'s own chip</string>
+
+    <!-- ==== error: Why a video cannot be played: a whole sentence in a small window over the black picture ==== -->
+    <!-- The file was deleted or moved, or lies where the app may not look. -->
+    <string name="error_gone">This file is not there any more, or the app may not read it.</string>
+    <!-- Another app gave the file, and its permission is over. -->
+    <string name="error_right">The app may not read this file. Open it again from the app it came from.</string>
+    <!-- Android's own part of the app finds nothing it can play. -->
+    <string name="error_nothing_phone">There is no picture or sound in this file that this phone can read.</string>
+    <!-- Android's own part of the app does not know this kind of file. -->
+    <string name="error_kind_phone">This phone cannot read this kind of file.</string>
+    <!-- Nobody knows why. -->
+    <string name="error_open">This file could not be opened.</string>
+    <!-- The film plays, its sound cannot be read. -->
+    <string name="error_sound_unread">This phone cannot read the sound in this file. The film plays without it.</string>
+    <!-- %1$s is the format's name, or several: "AC-4 or DTS". -->
+    <string name="error_sound_decoder">This phone has no decoder for %1$s. The film plays without sound.</string>
+    <!-- The picture's part of the file cannot be read. -->
+    <string name="error_picture_unread">This phone cannot read the picture in this file.</string>
+    <!-- %1$s is the format's name, such as VC-1. -->
+    <string name="error_picture_decoder">This phone has no decoder for %1$s video.</string>
+    <!-- All decoders of the phone failed. %1$s is the format's name. -->
+    <string name="error_picture_decoders">This phone has no working decoder for %1$s video.</string>
+    <!-- %1$s is the format's name. -->
+    <string name="error_sound_play">The sound could not be played (%1$s).</string>
+    <!-- A file with sound only. -->
+    <string name="error_no_picture">There is no picture in this file.</string>
+    <!-- The picture's format is damaged or not known to the app. -->
+    <string name="error_picture_here">This picture cannot be decoded here.</string>
+    <!-- The file is no video. -->
+    <string name="error_kind">This is not a video, or a kind this player does not know.</string>
+    <!-- The file holds neither picture nor sound that works. -->
+    <string name="error_nothing">There is no picture or sound in this file that can be played.</string>
+    <!-- The film plays, its sound does not. -->
+    <string name="error_sound">The sound in this file cannot be played.</string>
+
+    <!-- ==== settings: The settings page. Rows with a name, choices beside or under it, and a line that explains ==== -->
+    <!-- Heading: how films play. -->
+    <string name="set_playing">Playing</string>
+    <!-- Row with three choices (Never, Long videos, Always): a video that was not watched to its end goes on there next time. -->
+    <string name="set_resume">Take up where you left off</string>
+    <!-- Under it: what "Long videos" means. "Continue Watching" is the heading in the library: use your words for it. "Always does": films opened from there always go on where they were left. -->
+    <string name="set_resume_hint">Long videos: 20 minutes and more. Continue Watching always does.</string>
+    <!-- Choice. Short. -->
+    <string name="resume_off">Never</string>
+    <!-- Choice: only videos of 20 minutes and more. Short. -->
+    <string name="resume_long">Long videos</string>
+    <!-- Choice. Short. -->
+    <string name="resume_always">Always</string>
+    <!-- Row with the choices 5 s, 10 s, 15 s, 30 s: two quick touches at the left or right edge of the film jump so far. -->
+    <string name="set_double_tap">Double tap at the side</string>
+    <!-- Row with three choices: when the picture turns on its side. -->
+    <string name="set_turning">The screen turns</string>
+    <!-- Under it. "The bar": the row of keys under the film. -->
+    <string name="set_turning_hint">As the video: a wide video lies down, a tall one stands. The bar\'s last key turns it by hand.</string>
+    <!-- Choice: as the video is, wide or tall. Short. -->
+    <string name="turning_video">As the video</string>
+    <!-- Choice: as the phone's own setting says. Short. (The language's choice "As the phone" has a text of its own.) -->
+    <string name="turning_phone">As the phone</string>
+    <!-- Choice: always lying on its side. Short. -->
+    <string name="turning_wide">Sideways</string>
+    <!-- Heading: what happens when one goes to another app or turns the screen off. -->
+    <string name="set_leaving">When You Leave</string>
+    <!-- Row with three choices: what happens to a playing video when one goes to another app. -->
+    <string name="set_leaving_video">With a video playing</string>
+    <!-- Choice: it goes on in Android's small window. Short. -->
+    <string name="leaving_window">Small window</string>
+    <!-- Choice: only its sound goes on. Short. -->
+    <string name="leaving_sound">Sound only</string>
+    <!-- Choice: it stands still. Short. -->
+    <string name="leaving_pause">Pause</string>
+    <!-- Row with a switch. -->
+    <string name="set_screen_off">Sound goes on with the screen off</string>
+    <!-- Under it: the keys for play and pause. -->
+    <string name="set_screen_off_hint">Its keys are on the lock screen</string>
+    <!-- Under "Deinterlacing". "More" is the name of the panel over the film: use your word for it. -->
+    <string name="set_comb_hint">Old television, DVDs, camcorders: their comb lines are found and taken out. An ordinary video is not touched. For one video: More, while it plays</string>
+    <!-- Heading: folders with videos. -->
+    <string name="set_folders">Folders</string>
+    <!-- Under that heading. "Media index" is not named here: Android knows the videos by itself. -->
+    <string name="set_folders_hint">Android lists the videos it knows by itself. Folders added here are read too, with the subtitle files in them.</string>
+    <!-- Under a folder that was added: a touch takes it out of the library. Nothing is deleted. -->
+    <string name="set_folder_remove">Tap to take it out of the library</string>
+    <!-- Under "Add a folder": what it can be. -->
+    <string name="set_folder_add_hint">Your video folder, a card, a USB drive</string>
+    <!-- Row: the app no longer knows where one stopped in each video. Privacy Policy quotes this row's name. -->
+    <string name="set_forget">Forget where I stopped</string>
+    <!-- Under it. -->
+    <string name="set_forget_hint">In every video</string>
+    <!-- Heading: which parts of the app and the phone do the work. -->
+    <string name="set_what_plays">What Plays</string>
+    <!-- [loudness] Row with − and +: how far below full volume a DAC begins when it is used for the first time. A number of dB below zero, such as −30 dB: the further below, the quieter. -->
+    <string name="set_safe">Safe level for a new DAC</string>
+    <!-- [loudness] The same, told by a screen reader: see sound_lower and sound_higher. -->
+    <string name="set_safe_spoken">The safe level</string>
+    <!-- [loudness] Under it. "Full": the DAC's loudest. "A louder level from another day": what was set for this DAC before is not there at once, it gets louder within three seconds. -->
+    <string name="set_safe_hint">A DAC used for the first time starts this much below full, to protect your ears and headphones. With our own USB driver; a louder level from another day comes up from here in three seconds.</string>
+    <!-- Row with three choices: which player part inside the app plays the films. "mpv" is a well-known free player's name. -->
+    <string name="set_core">Player core</string>
+    <!-- Under it. "Automatic" is the choice's name. "Android's own": Android's own decoders. Behind it stands set_core_mpv or set_core_android. -->
+    <string name="set_core_hint">mpv knows nearly every file, styled subtitles and HDR. Automatic uses it as long as this phone keeps up, then Android\'s own.</string>
+    <!-- Sentence behind set_core_hint. -->
+    <string name="set_core_mpv">mpv plays now.</string>
+    <!-- Sentence behind set_core_hint: Android's own core plays now. -->
+    <string name="set_core_android">Android\'s own plays now.</string>
+    <!-- Under "Player core" where the app has only one. -->
+    <string name="set_core_only">Android\'s own decoders. This build has no mpv core for this device.</string>
+    <!-- Choice: the app decides. Short. -->
+    <string name="core_automatic">Automatic</string>
+    <!-- Choice: Android's own decoders. Short. -->
+    <string name="core_android">Android\'s own</string>
+    <!-- Row with three choices: what unpacks the picture. -->
+    <string name="set_decoder">Decoder</string>
+    <!-- Under it. "Automatic" is the choice's name. -->
+    <string name="set_decoder_hint">Automatic: the phone\'s own chip, and software by itself where the chip fails.</string>
+    <!-- Choice: the app decides. Short. -->
+    <string name="decoder_automatic">Automatic</string>
+    <!-- Choice: the phone's own chip. Short. -->
+    <string name="decoder_hardware">Hardware</string>
+    <!-- Choice: a program on the processor. Short. -->
+    <string name="decoder_software">Software</string>
+    <!-- Heading: about this app. -->
+    <string name="set_about">About</string>
+    <!-- Under the app's name. %1$s is the version, such as 0.7.0. "Tracking": nobody is told what one watches. -->
+    <string name="set_version">Version %1$s. No internet access, no tracking.</string>
+    <!-- Row, and the title of the page behind it. -->
+    <string name="set_privacy">Privacy Policy</string>
+    <!-- Under that row. -->
+    <string name="set_privacy_hint">Nothing is collected. What is kept on this phone, and how to remove it</string>
+    <!-- Row, and the title of the page behind it: under which licences the app and its parts are given away. -->
+    <string name="set_licences">Licences</string>
+    <!-- Under that row. "The source": the program's source text. -->
+    <string name="set_licences_hint">This app\'s own, those of the open parts in it, and the source</string>
+    <!-- Row: which language the app speaks. The app puts the English word behind yours, so that everybody finds it. -->
+    <string name="set_language">Language</string>
+    <!-- First choice: the app follows the phone's own language. %1$s is that language by its own name, such as "Deutsch". -->
+    <string name="set_language_phone">As the phone: %1$s</string>
+
+    <!-- ==== numbers: A page with measurements for people who help us. What stands on it is English; only its keys are translated ==== -->
+    <!-- Title of the page: what playing costs on this phone. -->
+    <string name="numbers_title">Numbers</string>
+    <!-- Row: all of the page is copied. -->
+    <string name="numbers_copy">Copy all of it</string>
+    <!-- Under it: one can put it into a message to us. -->
+    <string name="numbers_copy_hint">As text, for a message</string>
+    <!-- Under it after a touch: it is done. -->
+    <string name="numbers_copied">Copied</string>
+    <!-- Row: what was measured is forgotten, and it starts again. -->
+    <string name="numbers_anew">Begin anew</string>
+    <!-- Under it. -->
+    <string name="numbers_anew_hint">Forgets what was measured</string>
+
+    <!-- ==== privacy: The page "Privacy Policy": exact, nothing added, nothing left out ==== -->
+    <!-- First paragraph. -->
+    <string name="privacy_1">This app collects nothing and shares nothing. It has no internet access, shows no ads and needs no account.</string>
+    <!-- Second paragraph. “Forget where I stopped” is the row's name in the settings (set_forget): use your words for it. "The places": where one stopped in each video. -->
+    <string name="privacy_2">What it remembers, such as the names of your videos and where you stopped, is kept on this phone only. “Forget where I stopped” in Settings removes the places. Uninstalling the app removes the rest.</string>
+    <!-- Third paragraph. The folder's name stays "Pictures", as in pictures_folder. -->
+    <string name="privacy_3">Pictures you saved from a video stay in your phone\'s Pictures folder until you delete them.</string>
+    <!-- Row: the whole text stands on our website, in English. -->
+    <string name="privacy_all">Read all of it on our website</string>
+    <!-- Under such a row: %1$s is the web address. A touch opens it in the browser. -->
+    <string name="in_browser">%1$s, in your browser</string>
+
+    <!-- ==== licences: The page "Licences": legal text. Names of programs, people and licences stay as they are; exact, nothing added, nothing left out ==== -->
+    <!-- What the app's own licence allows. "GNU General Public License" stays. "Look inside": read its source text. -->
+    <string name="lic_app">Audiophile Heaven Video Player, © 2026 Audiophile Heaven, is free software: you may use it, look inside, change it and pass it on under the GNU General Public License, version 3 or, if you prefer, any later one. It comes without any warranty. The name Audiophile Heaven, the logo and the app\'s icon are not given with it: a changed version needs its own.</string>
+    <!-- What the licence of four libraries allows. "GNU Lesser General Public License" stays. "Library files": files of program code. "Take the app apart": look how it works inside. -->
+    <string name="lic_lgpl">It uses FFmpeg, mpv, libplacebo and FriBidi under the GNU Lesser General Public License, version 2.1 or later; its text is below. They lie in library files of their own: you may change them, put your own build in their place, and take the app apart to find faults in such a change.</string>
+    <!-- A promise we are bound by: the source is sent to everybody who asks. Exact. %1$s is our e-mail address, %2$s the version. -->
+    <string name="lic_offer">The exact source is sent to everybody who asks, free of charge, for at least three years after you got this version: that of the app itself, and that of these libraries, complete, with our changes and the scripts that build them, and with the source of libass, dav1d, FreeType, HarfBuzz, Fontconfig, libunibreak and libxml2. Write to %1$s and name the version, %2$s.</string>
+    <!-- Row: a touch opens the page with the source text in the browser. -->
+    <string name="lic_source">The app\'s own source</string>
+    <!-- "They": Dolby Laboratories. -->
+    <string name="lic_dolby">Dolby Vision is a trademark of Dolby Laboratories. They have nothing to do with this app and have not tested it.</string>
+    <!-- Name of a part of the app in the list of licences: what the row "Motion" does. -->
+    <string name="lic_motion_name">Smooth motion</string>
+    <!-- The licence of the app itself, under its name. %1$s: "© 2026 Audiophile Heaven". The licence's name stays English. -->
+    <string name="lic_gpl_row">GNU General Public License 3 or later, %1$s</string>
+    <!-- Behind it. "GNU General Public License" and the names stay. "Movement search": the part that finds out what moves where. -->
+    <string name="lic_motion">GNU General Public License 3 or later. Its movement search comes from Futatabi, © Steinar H. Gunderson</string>
+    <!-- Three names and the library for coroutines; outside English: only the names, kotlinx.coroutines. -->
+    <string name="lic_kotlin">Jetpack Compose, AndroidX, Kotlin and its coroutines</string>
+    <!-- Behind the names of four libraries. "GNU Lesser General Public License" stays. "As said above": the promise in lic_offer stands higher on the same page. -->
+    <string name="lic_lgpl_row">GNU Lesser General Public License 2.1 or later. In library files of their own; their source on request, as said above</string>
+    <!-- Name of a part of the app in the list of licences: see sound_driver. -->
+    <string name="lic_usb_name">The USB sound driver</string>
+    <!-- Behind it. Names of licences stay. -->
+    <string name="lic_usb">Audiophile Heaven\'s own, GNU General Public License 3 or later, with two open parts under the MIT License</string>
+    <!-- Name of a part in the list of licences: %1$s is a small program that draws one of the looks of "Clarity", %2$s that look's name, "Detail" or "Drawn". -->
+    <string name="lic_look">%1$s, behind the clarity choice %2$s</string>
+    <!-- Behind it. "MIT License" stays; %1$s is a name behind a © sign. "Changed for phones": we changed the program so that phones can run it. -->
+    <string name="lic_look_mit">MIT License, %1$s. Changed for phones</string>
+    <!-- Behind the names of two libraries: their licence is worded like the MIT License. -->
+    <string name="lic_style">MIT-style licence</string>
+
+    <!-- ==== notice: Our notification, as Android's settings name it ==== -->
+    <!-- Name of our notifications in Android's settings: they are there while a video plays. -->
+    <string name="notice_name">Playing</string>
+    <!-- Under that name. -->
+    <string name="notice_hint">The video that plays, with its keys</string>
 </resources>

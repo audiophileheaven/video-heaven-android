@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.play
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.Said
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -121,7 +123,7 @@ class Focus(private val context: Context, private val player: Player) {
         if (held) {
             forget()
             player.setDuck(1f)
-        } else player.say("Another app holds the sound (a call?). Try again when it is done.")
+        } else player.say(Said(R.string.say_sound_held))
         return held
     }
 

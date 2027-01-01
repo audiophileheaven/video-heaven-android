@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.play
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.t
+import com.audiophileheaven.video.core.Said
+import com.audiophileheaven.video.core.Lang
 import android.app.Application
 import android.os.ParcelFileDescriptor
 import android.os.Process
@@ -22,7 +26,11 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 /** What the viewer wants done about comb lines. */
-enum class Deinterlacing(val word: String) { AUTOMATIC("Automatic"), OFF("Off"), TELEVISION("Television"), FILM("Film") }
+enum class Deinterlacing(private val w: Int) {
+    AUTOMATIC(R.string.comb_automatic), OFF(R.string.comb_off), TELEVISION(R.string.comb_television), FILM(R.string.comb_film);
+
+    val word get() = t(w)
+}
 
 /**
  * Comb lines: whether a video is interlaced is found out beside the film, by a few of its pictures, and never believed from its marks alone; then the core
@@ -102,7 +110,7 @@ class Combs(private val app: Application, private val player: Player, private va
         keepLate()
         store.update(key) { it.copy(comb = if (d == forAll) 0 else d.ordinal + 1, combTop = -1) }
         again()
-        player.say("Deinterlacing: " + said(_now.value, player.core.positionMs() / 1000.0))
+        player.say(Said(R.string.comb_said, said(_now.value, player.core.positionMs() / 1000.0)))
     }
 
     /** The choice may be another one now, also the one for all videos. */
@@ -143,7 +151,7 @@ class Combs(private val app: Application, private val player: Player, private va
     val works get() = _now.value.plan?.at(player.core.positionMs() / 1000.0)?.weave.let { it != null && it != Weave.WHOLE }
 
     /** For the emulator tests. */
-    fun forTest() = _now.value.let { n -> "comb=${n.choice}/${n.plan?.at(player.core.positionMs() / 1000.0)?.let { "${it.weave}${if (it.beat) "+beat" else ""}/${if (it.top) "top" else "bottom"}" }}/${n.plan?.parts?.size}${if (n.plan?.light == true) "/light" else ""}${if (n.looking) "/looking" else ""} says2=${player.core.state.value.video?.note?.replace(' ', '_')}" }
+    fun forTest() = _now.value.let { n -> "comb=${n.choice}/${n.plan?.at(player.core.positionMs() / 1000.0)?.let { "${it.weave}${if (it.beat) "+beat" else ""}/${if (it.top) "top" else "bottom"}" }}/${n.plan?.parts?.size}${if (n.plan?.light == true) "/light" else ""}${if (n.looking) "/looking" else ""} says2=${player.core.state.value.video?.note?.toString().orEmpty().replace(' ', '_')}" }
 
     private fun keepLate() = player.settings.change { it.copy(tooWoven = late.map { k -> k.word(0) }.toSet()) }
 
@@ -267,20 +275,19 @@ class Combs(private val app: Application, private val player: Player, private va
         }
 
         /** Said once when a choice was made. */
-        fun said(n: Now, at: Double): String {
+        fun said(n: Now, at: Double): Said {
             val p = n.plan
             val here = p?.at(at)
             return when {
-                n.choice == Deinterlacing.OFF -> "off"
-                p == null || n.looking && !p.works -> "automatic"
-                here == null || here.weave == Weave.WHOLE -> "automatic, nothing to do here"
-                else -> p.words(here)
+                n.choice == Deinterlacing.OFF -> Said(R.string.comb_said_off)
+                p == null || n.looking && !p.works -> Said(R.string.comb_said_automatic)
+                else -> here?.let(p::words) ?: Said(R.string.comb_said_nothing)
             }
         }
 
-        fun tooMuch(plan: Plan, here: Part): String {
+        fun tooMuch(plan: Plan, here: Part): Said {
             val f = Math.round(plan.fps)
-            return if (here.weave == Weave.TELEVISION && f > 0) "${f * 2} pictures a second are too much for this phone: now $f" else "Putting this film together is too much for this phone: now the lighter way"
+            return if (here.weave == Weave.TELEVISION && f > 0) Said(R.string.comb_said_slow, f * 2, f) else Said(R.string.comb_said_slow_film)
         }
 
         /** The note under the choice. */
@@ -290,44 +297,42 @@ class Combs(private val app: Application, private val player: Player, private va
             val f = Math.round(p?.fps ?: 0.0).toInt()
             val lines = n.found?.parts.orEmpty().any { it.weave != Weave.WHOLE }
             return when {
-                n.choice == Deinterlacing.OFF -> if (lines) OFF_LINES else if (n.usual) OFF_ALL else OFF
-                p == null -> if (n.looking) LOOKING else UNREAD
-                here == null || !p.works -> if (n.looking && n.found == null) LOOKING else NOTHING
+                n.choice == Deinterlacing.OFF -> t(if (lines) R.string.comb_off_lines else if (n.usual) R.string.comb_off_all else R.string.comb_off_line)
+                p == null -> t(if (n.looking) R.string.comb_looking else R.string.comb_unread)
+                here == null || !p.works -> t(if (n.looking && n.found == null) R.string.comb_looking else R.string.comb_nothing)
                 p.light -> light(n.choice, f)
                 n.choice == Deinterlacing.AUTOMATIC -> {
                     // (one video may be put together of several kinds)
                     val kinds = p.parts.map { it.weave }.distinct().filter { it != Weave.WHOLE }
-                    if (p.parts.size > 1) mixed(kinds, here, f) else "Found: " + does(here, f) + "."
+                    if (p.parts.size > 1) mixed(kinds, here, f) else t(R.string.comb_found, does(here, f))
                 }
-                else -> does(here, f).replaceFirstChar { it.uppercase() } + SHAKES
+                else -> shakes(here, f)
             }
         }
 
-        private const val LOOKING = "Looking at a few of its pictures for comb lines."
-        private const val NOTHING = "Nothing to do: this video has no comb lines."
-        private const val UNREAD = "Its pictures could not be looked at. It is shown as the file says."
-        private const val OFF = "Off: shown as the file has it."
-        private const val OFF_ALL = "Off for all videos, in Settings. A choice here is for this one."
-        private const val OFF_LINES = "Off, though this video has comb lines. Automatic takes them out."
-        private const val SHAKES = ". Movement shakes? Swap the lines."
+        private fun shakes(p: Part, f: Int) = t(R.string.comb_does, does(p, f).replaceFirstChar { it.titlecase(Lang.locale) })
 
         private fun does(p: Part, f: Int): String = when {
-            p.weave == Weave.WHOLE -> "no comb lines"
-            f == 0 -> if (p.weave == Weave.TELEVISION) "television, two pictures for each frame" else "film, its halves put together again"
-            p.weave == Weave.TELEVISION -> "television, $f frames shown as ${f * 2} pictures"
-            p.beat -> "film, $f frames shown as ${Math.round(f * 0.8)} pictures"
-            else -> "film, its halves put together again"
+            p.weave == Weave.WHOLE -> t(R.string.comb_does_none)
+            f == 0 -> t(if (p.weave == Weave.TELEVISION) R.string.comb_does_television_two else R.string.comb_does_film_halves)
+            p.weave == Weave.TELEVISION -> t(R.string.comb_does_television, f, f * 2)
+            p.beat -> t(R.string.comb_does_film, f, Math.round(f * 0.8))
+            else -> t(R.string.comb_does_film_halves)
         }
 
-        private fun light(c: Deinterlacing, f: Int) = "Too much for this phone: ${if (f > 0) "$f pictures" else "one picture for each frame"}, still without comb lines. Tap ${c.word} to try again."
+        private fun light(c: Deinterlacing, f: Int) = if (f > 0) t(R.string.comb_light, f, c.word) else t(R.string.comb_light_one, c.word)
 
-        private fun mixed(kinds: List<Weave>, here: Part, f: Int): String {
-            val name = { w: Weave -> if (w == Weave.FILM) "film" else "television" }
-            return "Partly ${kinds.joinToString(", partly ", transform = name)}. Now ${does(here, f)}."
-        }
+        private fun mixed(kinds: List<Weave>, here: Part, f: Int): String = t(
+            when (kinds) {
+                listOf(Weave.FILM) -> R.string.comb_mixed_film
+                listOf(Weave.TELEVISION) -> R.string.comb_mixed_television
+                listOf(Weave.FILM, Weave.TELEVISION) -> R.string.comb_mixed_film_television
+                else -> R.string.comb_mixed_television_film
+            }, does(here, f),
+        )
 
         /** Every note there can be, as long as it gets: the page keeps room for the longest, so nothing in it moves when the words change. */
-        val notes: List<String> = listOf(LOOKING, NOTHING, UNREAD, OFF, OFF_ALL, OFF_LINES, light(Deinterlacing.AUTOMATIC, 30), light(Deinterlacing.TELEVISION, 30), light(Deinterlacing.TELEVISION, 0)) +
-            Part(0.0, Weave.TELEVISION).let { tv -> Part(0.0, Weave.FILM, beat = true).let { film -> listOf(mixed(listOf(Weave.FILM, Weave.TELEVISION), tv, 30), does(tv, 30) + SHAKES, does(film, 30) + SHAKES, does(film.copy(beat = false), 30) + SHAKES) } }
+        val notes: List<String> get() = listOf(R.string.comb_looking, R.string.comb_nothing, R.string.comb_unread, R.string.comb_off_line, R.string.comb_off_all, R.string.comb_off_lines).map { t(it) } + listOf(light(Deinterlacing.AUTOMATIC, 30), light(Deinterlacing.TELEVISION, 30), light(Deinterlacing.TELEVISION, 0)) +
+            Part(0.0, Weave.TELEVISION).let { tv -> Part(0.0, Weave.FILM, beat = true).let { film -> listOf(mixed(listOf(Weave.FILM, Weave.TELEVISION), tv, 30), shakes(tv, 30), shakes(film, 30), shakes(film.copy(beat = false), 30)) } }
     }
 }

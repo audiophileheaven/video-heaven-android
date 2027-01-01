@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
+        <!-- Emulator tests only: rarely seen texts in the room they have (tools/look). -->
+        <activity android:name=".Room" android:exported="true" android:launchMode="singleTop" />
         <!-- Emulator tests only, never in a release: reads the screen as a screen reader does (tools/checks/reader.py). -->
         <service android:name=".Reader" android:exported="true" android:label="Heaven test reader" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>

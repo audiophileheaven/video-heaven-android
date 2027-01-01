@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.play
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.t
+import com.audiophileheaven.video.core.Said
 import com.audiophileheaven.video.play.Care.Why
 
 /** One way to make the motion: so many pictures a second, 0: none, drawn into so many lines at most (of a film lying down). */
@@ -10,7 +13,7 @@ data class Step(val rate: Int, val lines: Int = WHOLE) {
      * (docs/measurements/2026-12-28-phone-bench). On others the numbers differ, the order hardly.
      */
     fun cost(screen: Float) = if (rate == 0) 0f else 24 * PAIR + minOf(rate.toFloat(), screen) * (0.00167f * lines - 0.6f)
-    /** For the log. */
+    /** For the log, in English always. */
     fun named() = if (rate == 0) "as filmed" else "$rate at $lines lines"
 
     companion object {
@@ -36,7 +39,7 @@ class Ease(private val opening: Long = 0, private val version: String = "", priv
     }
 
     /** What comes first when 120 in the whole size is too much: the same number drawn smaller, or 60 of them in the whole size. They cost nearly the same; the eye decides (docs/MOTION-0.6.2.md). */
-    enum class First(val word: String) { SMALLER("120, smaller"), SIXTY("60, sharp") }
+    enum class First(/** For the log. */ val word: String) { SMALLER("120, smaller"), SIXTY("60, sharp") }
 
     var first = First.SMALLER
 
@@ -214,37 +217,47 @@ class Ease(private val opening: Long = 0, private val version: String = "", priv
             else -> 0
         }
 
-        private fun word(now: Now) = if (now.rate == 0) "as filmed" else "at ${now.rate} pictures a second" + if (now.lines < Step.WHOLE) ", drawn smaller" else ""
+        private fun word(now: Now) = if (now.rate == 0) Said(R.string.motion_now_filmed) else Said(if (now.lines < Step.WHOLE) R.string.motion_now_rate_smaller else R.string.motion_now_rate, now.rate)
+
+        /** Why the graphics do not do it, as the engine says it: the three reasons a phone was seen to have in our words, any other in its own. */
+        private fun reason(why: String): String = when {
+            why.startsWith(OLD_ES) -> t(R.string.motion_why_es, why.removePrefix(OLD_ES))
+            why == "no picture in between came" -> t(R.string.motion_why_none_came)
+            why == "their driver loses the movement" -> t(R.string.motion_why_loses)
+            else -> t(R.string.motion_why_raw, why)
+        }
+
+        private const val OLD_ES = "needs OpenGL ES 3.1: this is "
 
         /** Said once, when it becomes less. */
-        fun said(now: Now): String = when (now.why) {
-            Why.LATE -> "Smooth motion is too much for this film here: now ${word(now)}"
-            Why.WARM -> "The phone gets warm: movement is now ${word(now)}"
-            Why.SAVER -> "Battery saver: movement is as filmed until it is off"
-            Why.CANNOT, null -> ""
+        fun said(now: Now): Said? = when (now.why) {
+            Why.LATE -> Said(R.string.motion_said_late, word(now))
+            Why.WARM -> Said(R.string.motion_said_warm, word(now))
+            Why.SAVER -> Said(R.string.motion_said_saver)
+            Why.CANNOT, null -> null
         }
 
         /** Said once at the beginning of a film for which it rests from the start. */
-        fun rests(chosen: Int) = "Smooth motion rests for this film: too much for this phone before. More, Motion, $chosen tries again"
+        fun rests(chosen: Int) = Said(R.string.motion_said_rests, chosen)
 
         /**
          * The line under the choice. [state]: what the engine is doing; [fps]: the film's pictures a second as played; [screen]: so many a second the
          * screen draws, as Android's beat tells it, not what it could.
          */
         fun line(chosen: Int, now: Now, state: State, fps: Float, screen: Float, why: String): String = when {
-            chosen == 0 -> "The film's own pictures, each at its time."
-            state == State.NO_CORE -> "Only with the mpv core; Android's own plays now."
-            state == State.CANNOT -> "This phone's graphics do not do it: $why."
-            now.why == Why.SAVER -> "Rests while battery saver is on."
-            now.why == Why.WARM -> "The phone is warm: ${word(now)}, until it has cooled down."
-            now.why == Why.LATE && now.rate == 0 -> "As filmed: it was too much for this phone with this film. Tap $chosen to try again."
-            state == State.WORDS -> "Rests: these subtitles are drawn into the picture and would bend with it."
-            fps >= now.rate - 1 -> "This film has ${fps.toInt()} pictures a second already: nothing is added."
-            now.why == Why.LATE -> "New pictures, ${minOf(now.rate, Math.round(screen))} a second${if (now.lines < Step.WHOLE) ", drawn smaller" else ""}: more was too much here. Tap $chosen to try again."
-            state == State.WARMING -> "Getting ready. The first time takes a few seconds."
-            screen < now.rate - 1 -> "New pictures between the film's own, ${Math.round(screen)} a second: this screen draws no more now."
+            chosen == 0 -> t(R.string.motion_filmed_line)
+            state == State.NO_CORE -> t(R.string.motion_core)
+            state == State.CANNOT -> t(R.string.motion_cannot, reason(why))
+            now.why == Why.SAVER -> t(R.string.clarity_saver)
+            now.why == Why.WARM -> t(R.string.motion_warm, word(now))
+            now.why == Why.LATE && now.rate == 0 -> t(R.string.motion_late, chosen)
+            state == State.WORDS -> t(R.string.motion_words)
+            fps >= now.rate - 1 -> t(R.string.motion_enough, fps.toInt())
+            now.why == Why.LATE -> t(if (now.lines < Step.WHOLE) R.string.motion_less_smaller else R.string.motion_less, minOf(now.rate, Math.round(screen)), chosen)
+            state == State.WARMING -> t(R.string.motion_warming)
+            screen < now.rate - 1 -> t(R.string.motion_screen, Math.round(screen))
             // (what runs, not what was chosen: a trial can hold another step)
-            else -> "New pictures between the film's own, ${now.rate} a second${if (now.lines < Step.WHOLE) ", drawn smaller" else ""}: movement gets smooth."
+            else -> t(if (now.lines < Step.WHOLE) R.string.motion_runs_smaller else R.string.motion_runs, now.rate)
         }
 
         /** What can stand there while the panel is open, for its room. */
@@ -257,16 +270,16 @@ class Ease(private val opening: Long = 0, private val version: String = "", priv
 
         /** The information card's words, short: they have to stand on an upright phone in the largest letters. [m]: null while the engine has said nothing yet. */
         fun card(now: Now, state: State, fps: Float, m: Made?): String = when {
-            state == State.NO_CORE -> "as filmed: Android's core"
-            state == State.CANNOT -> "as filmed: not on this phone"
-            now.why == Why.SAVER -> "as filmed: battery saver"
-            now.rate == 0 -> if (now.why == Why.WARM) "as filmed: phone is warm" else "as filmed: too slow here"
-            state == State.WORDS -> "as filmed: drawn subtitles"
-            state == State.WARMING -> "getting ready"
-            state != State.RUNS -> "as filmed: has ${fps.toInt()} already"
-            m == null || m.wanted <= 0 -> "begins"
-            m.blended >= 0.1 -> "${Math.round(minOf(m.drawn, m.wanted))} of ${Math.round(m.wanted)}, ${Math.round(m.blended * 100)} % blended"
-            else -> "${Math.round(minOf(m.drawn, m.wanted))} of ${Math.round(m.wanted)} a second" + if (now.lines < Step.WHOLE) ", smaller" else ""
+            state == State.NO_CORE -> t(R.string.motion_card_core)
+            state == State.CANNOT -> t(R.string.motion_card_cannot)
+            now.why == Why.SAVER -> t(R.string.motion_card_saver)
+            now.rate == 0 -> t(if (now.why == Why.WARM) R.string.motion_card_warm else R.string.motion_card_late)
+            state == State.WORDS -> t(R.string.motion_card_words)
+            state == State.WARMING -> t(R.string.motion_card_warming)
+            state != State.RUNS -> t(R.string.motion_card_enough, fps.toInt())
+            m == null || m.wanted <= 0 -> t(R.string.motion_card_begins)
+            m.blended >= 0.1 -> t(R.string.motion_card_blended, Math.round(minOf(m.drawn, m.wanted)), Math.round(m.wanted), Math.round(m.blended * 100))
+            else -> t(if (now.lines < Step.WHOLE) R.string.motion_card_smaller else R.string.motion_card_made, Math.round(minOf(m.drawn, m.wanted)), Math.round(m.wanted))
         }
     }
 

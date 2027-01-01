@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.core.droid
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.Said
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -29,7 +31,7 @@ class PictureLoop(private val host: Host, private val index: Int, private val fo
         fun ended(isPicture: Boolean)
         fun videoInfo(info: VideoInfo)
         fun frames(shown: Long, dropped: Long)
-        fun pictureFailed(words: String)
+        fun pictureFailed(words: Said)
     }
 
     private class Go(val us: Long, val how: SeekTo, val ticket: Int, val quiet: Boolean = false, val fromUs: Long = -1)
@@ -46,7 +48,7 @@ class PictureLoop(private val host: Host, private val index: Int, private val fo
     private var on: Surface? = null
     private var choices = listOf<Decoders.Choice>()
     private var choice = 0
-    private var note = ""
+    private var note: Said? = null
     private var inputDone = false
     private var outputDone = false
     private var toldEnd = false
@@ -94,13 +96,13 @@ class PictureLoop(private val host: Host, private val index: Int, private val fo
             x = host.extractor()
             x.selectTrack(index)
         } catch (e: Exception) {
-            host.pictureFailed("This phone cannot read the picture in this file.")
+            host.pictureFailed(Said(R.string.error_picture_unread))
             return
         }
         choices = Decoders.list(format)
         if (choices.isEmpty()) {
             Log.w(TAG, "no decoder for ${format.getString(MediaFormat.KEY_MIME)}")
-            host.pictureFailed("This phone has no decoder for ${words(format)} video.")
+            host.pictureFailed(Said(R.string.error_picture_decoder, words(format)))
             x.release()
             return
         }
@@ -231,10 +233,10 @@ class PictureLoop(private val host: Host, private val index: Int, private val fo
         closeCodec()
         choice++
         if (choice >= choices.size) {
-            host.pictureFailed("This phone has no working decoder for ${words(format)} video.")
+            host.pictureFailed(Said(R.string.error_picture_decoders, words(format)))
             return false
         }
-        note = if (bad.hardware && !choices[choice].hardware) "the hardware decoder failed" else "another decoder failed"
+        note = Said(if (bad.hardware && !choices[choice].hardware) R.string.note_hardware_failed else R.string.note_decoder_failed)
         synchronized(lock) {
             if (wish == null) wish = unanswered() ?: Go(host.clock.now(), SeekTo.BACK, -1, quiet = true)
         }
@@ -468,13 +470,13 @@ class PictureLoop(private val host: Host, private val index: Int, private val fo
         /** "HEVC 10-bit HDR", "MPEG-2". */
         fun words(f: MediaFormat): String {
             val mime = f.getString(MediaFormat.KEY_MIME).orEmpty()
-            val v = describe(f, null, null, 0f, "")
+            val v = describe(f, null, null, 0f, null)
             val p = f.int(MediaFormat.KEY_PROFILE, 0)
             val deep = v.hdr != Hdr.NONE || mime == "video/hevc" && p and 0x3002 != 0 || mime == "video/avc" && p and 0x10 != 0 || mime == "video/av01" && p and 0x3002 != 0
             return v.codec + (if (deep) " 10-bit" else "") + if (v.hdr != Hdr.NONE) " HDR" else ""
         }
 
-        fun describe(f: MediaFormat, out: MediaFormat?, d: Decoders.Choice?, fps: Float, note: String): VideoInfo {
+        fun describe(f: MediaFormat, out: MediaFormat?, d: Decoders.Choice?, fps: Float, note: Said?): VideoInfo {
             val w = f.int(MediaFormat.KEY_WIDTH, 0)
             val h = f.int(MediaFormat.KEY_HEIGHT, 0)
             var a = if (w > 0 && h > 0) w.toFloat() / h else 16f / 9f
@@ -492,7 +494,7 @@ class PictureLoop(private val host: Host, private val index: Int, private val fo
             val alone = f.getString(MediaFormat.KEY_MIME) == "video/dolby-vision" && f.int(MediaFormat.KEY_PROFILE, 0) == android.media.MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheStn
             return VideoInfo(
                 Names.codec(f.getString(MediaFormat.KEY_MIME).orEmpty()), w, h, a, if (fps > 0) fps else f.int(MediaFormat.KEY_FRAME_RATE, 0).toFloat(),
-                hdr, d?.name.orEmpty(), d?.hardware ?: false, note.ifEmpty { if (combed) Fields.SOFTENED else "" }, combed,
+                hdr, d?.name.orEmpty(), d?.hardware ?: false, note ?: Fields.SOFTENED.takeIf { combed }, combed,
                 dolby = if (alone) 5 else 0,
                 // (a phone's own Dolby Vision decoder is asked for ordinary colours; any other decoder does not know Dolby's numbers)
                 wrongColours = alone && d != null && d.mime != "video/dolby-vision",

@@ -25,6 +25,8 @@ private val given = ArrayList<java.io.RandomAccessFile>()
 
 /** The mpv core against this PC's libmpv: no picture, no sound card, real files. Skipped where the bridge was not built. */
 class MpvCoreTest {
+    @org.junit.Before fun speak() = Files.speakEnglish()
+
     private val media = File(System.getProperty("ahv.media") ?: "")
 
     // (Android's Uri is an empty shell in plain tests: a Source is made without it, its path is its key)
@@ -347,7 +349,7 @@ class MpvCoreTest {
         c.load(good[0], 3_000, false)
         until("the good one, paused at 3 s") { c.state.value.let { it.key == good[0].path && it.phase == Phase.READY && !it.seeking && it.durationMs > 0 } && c.positionMs() in 2_500..3_500 }
         Thread.sleep(300)
-        assertEquals("", c.state.value.error)
+        assertEquals(null, c.state.value.error)
         assertTrue(c.state.value.paused)
         c.stop()
         until("nothing") { c.state.value.phase == Phase.IDLE }
@@ -385,7 +387,7 @@ class MpvCoreTest {
             c.load(whole, 0, true)
             c.there(File(whole.path!!))
             assertEquals(when_, listOf("", "auto", "yes", "0.000000"), listOf(c.vf(), c.option("deinterlace"), c.option("hr-seek-framedrop"), c.option("hr-seek-demuxer-offset")))
-            assertEquals(when_, "", c.state.value.video!!.note)
+            assertEquals(when_, null, c.state.value.video!!.note)
             assertEquals(when_, 1f, c.state.value.video!!.pictures)
         }
         ordinary("first")
@@ -414,7 +416,7 @@ class MpvCoreTest {
             c.setComb(f.path, Combs.plan(Deinterlacing.OFF, -1, null, 0f, 0, false))
             until("$name off") { c.vf().isEmpty() }
             Thread.sleep(200)
-            assertTrue(!c.state.value.waiting && c.state.value.error.isEmpty())
+            assertTrue(!c.state.value.waiting && c.state.value.error == null)
         }
         ordinary("after them")
         c.release()

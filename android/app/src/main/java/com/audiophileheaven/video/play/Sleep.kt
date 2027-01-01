@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.play
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.Said
 import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -43,7 +45,7 @@ class Sleep(private val player: Player, private val scope: CoroutineScope) {
             // (in the middle of a call it waits already, to go on after it: not tonight)
             if (ours || player.focus.goOn) player.pause()
             _set.value = OFF
-            if (ours) player.say("Paused by the sleep timer")
+            if (ours) player.say(Said(R.string.say_sleep_paused))
             // (the fade is over once nothing sounds any more)
             delay(400)
             player.night = 1f

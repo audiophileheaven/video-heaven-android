@@ -1,0 +1,547 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Notes and the English stand in ../values/strings.xml; tools/texts.py helps to write and check this file. -->
+<resources>
+
+    <!-- ==== common ==== -->
+    <string name="on">オン</string>
+    <string name="off">オフ</string>
+    <string name="opened">開いています</string>
+    <string name="back">戻る</string>
+    <string name="close">閉じる</string>
+    <string name="play">再生</string>
+    <string name="pause">一時停止</string>
+    <string name="video_previous">前の動画</string>
+    <string name="video_next">次の動画</string>
+    <string name="percent">%1$d%%</string>
+    <string name="size_gb">%1$s GB</string>
+    <string name="size_mb">%1$s MB</string>
+    <string name="size_kb">%1$s kB</string>
+    <string name="with_note">%1$s（%2$s）</string>
+    <string name="list_and">%1$s、%2$s</string>
+    <string name="list_or">%1$sまたは%2$s</string>
+    <plurals name="hours">
+        <item quantity="other">%1$d時間</item>
+    </plurals>
+    <plurals name="minutes">
+        <item quantity="other">%1$d分</item>
+    </plurals>
+    <plurals name="seconds">
+        <item quantity="other">%1$d秒</item>
+    </plurals>
+    <string name="seconds_short">%1$s秒</string>
+    <string name="time_join">%1$s%2$s</string>
+    <plurals name="videos">
+        <item quantity="other">動画%1$d本</item>
+    </plurals>
+    <string name="settings">設定</string>
+    <string name="add_folder">フォルダを追加</string>
+    <string name="video_unnamed">動画</string>
+
+    <!-- ==== library ==== -->
+    <string name="library_title">動画</string>
+    <string name="library_search">検索</string>
+    <string name="library_search_close">検索を閉じる</string>
+    <string name="library_search_hint">名前またはフォルダ</string>
+    <string name="library_search_field">動画を検索</string>
+    <string name="library_search_clear">入力を消去</string>
+    <string name="library_all_folders">すべてのフォルダ</string>
+    <string name="library_open_file">ファイルを開く</string>
+    <string name="library_choose_none">選択をすべて解除</string>
+    <string name="library_play_list">%1$sを再生</string>
+    <string name="library_number">リストの%1$d番目</string>
+    <string name="library_not_chosen">リストに入っていません</string>
+    <string name="library_begin_list">この動画からリストを作る</string>
+    <string name="library_watched_to">%1$sまで視聴済み</string>
+    <string name="library_continue">続きを見る</string>
+    <string name="library_left">残り%1$s</string>
+    <string name="library_left_spoken">残り%1$s</string>
+    <string name="library_order">並べ替え：%1$s</string>
+    <string name="order_name">名前順</string>
+    <string name="order_newest">新しい順</string>
+    <string name="order_oldest">古い順</string>
+    <string name="order_longest">長い順</string>
+    <string name="order_largest">大きい順</string>
+    <string name="library_some">一部の動画しか許可されていません</string>
+    <string name="library_some_hint">動画を追加で選ぶか、すべてを許可できます</string>
+    <string name="library_nothing">「%1$s」は見つかりません</string>
+    <string name="library_nothing_hint">ファイル名とフォルダ名から検索します。</string>
+    <string name="library_empty">動画はまだありません</string>
+    <string name="library_empty_hint">Androidのメディア一覧に動画がありません。一覧にないフォルダは、自分で追加できます。</string>
+    <string name="library_empty_add_hint">メモリーカード、USBドライブ、隠しフォルダ</string>
+    <string name="place_card">SDカード</string>
+    <string name="place_card_unnamed">メモリーカード</string>
+    <string name="place_phone">内部ストレージ</string>
+    <string name="place_videos">動画</string>
+    <string name="place_folder">フォルダ</string>
+
+    <!-- ==== ask ==== -->
+    <string name="ask_title">このスマートフォンにある動画</string>
+    <string name="ask_why">一覧を表示するには、このスマートフォン内の動画へのアクセスが必要です。このアプリはインターネットにアクセスできないため、動画に関する情報を誰かに送ることはできません。</string>
+    <string name="ask_notifications">続いてAndroidが、通知についても確認します。通知には、ロック画面で使える再生と一時停止のボタンが入ります。どちらも、許可するかどうかは自由です。</string>
+    <string name="ask_show">動画を表示</string>
+    <string name="ask_settings">Androidの設定を開く</string>
+    <string name="ask_refused">2回拒否すると、Androidはもう確認しません。設定の「権限」で「写真と動画」を許可してください。</string>
+    <string name="ask_folder">または、フォルダを1つ追加</string>
+    <string name="ask_folder_hint">自分で選んだフォルダだけ</string>
+    <string name="ask_file">または、ファイルを1つ開く</string>
+
+    <!-- ==== player ==== -->
+    <string name="player_video">動画</string>
+    <string name="player_show_unlock">ロック解除ボタンを表示</string>
+    <string name="player_toggle">操作ボタンの表示を切り替え</string>
+    <string name="player_play_pause">再生または一時停止</string>
+    <string name="player_playing">再生中</string>
+    <string name="player_paused">一時停止中</string>
+    <plurals name="player_back_seconds">
+        <item quantity="other">%1$d秒戻る</item>
+    </plurals>
+    <plurals name="player_ahead_seconds">
+        <item quantity="other">%1$d秒進む</item>
+    </plurals>
+    <string name="player_louder">音を大きく</string>
+    <string name="player_quieter">音を小さく</string>
+    <string name="player_brighter">画面を明るく</string>
+    <string name="player_darker">画面を暗く</string>
+    <string name="player_fast">押している間は%1$s</string>
+    <string name="player_fills">画面いっぱいに表示</string>
+    <string name="player_whole">映像全体を表示</string>
+    <string name="player_library">ライブラリに戻る</string>
+    <string name="player_video_of">%2$d本中%1$d本目の動画</string>
+    <string name="player_resumed">%1$sから再開</string>
+    <string name="player_start_over">最初から再生</string>
+    <string name="player_chapter_of">%1$d/%2$d</string>
+    <string name="player_position">再生位置</string>
+    <string name="player_beginning">最初</string>
+    <string name="player_position_of">%1$s、全体は%2$s</string>
+    <string name="player_length">全体の長さは%1$s</string>
+    <string name="player_left">残り%1$s</string>
+    <string name="player_at">現在%1$s</string>
+    <string name="player_shuffle">シャッフル</string>
+    <string name="player_repeat">リストをリピート</string>
+    <string name="player_turn">画面を回転</string>
+    <string name="player_mute">消音</string>
+    <string name="player_unmute">消音を解除</string>
+    <string name="player_muted">消音中</string>
+    <string name="player_volume">音量</string>
+    <string name="player_volume_percent">%1$dパーセント</string>
+    <string name="player_unlock">ロック解除</string>
+    <string name="player_unlock_spoken">操作のロックを解除</string>
+    <string name="player_sound_only">音声のみ</string>
+    <string name="player_cannot">この動画は再生できません</string>
+    <string name="player_sound_goes_on">%1$s音声の再生は続きます。</string>
+
+    <!-- ==== card ==== -->
+    <string name="card_opening">開いています…</string>
+    <string name="card_none">なし</string>
+    <string name="card_video">映像</string>
+    <string name="card_decoder">デコーダー</string>
+    <string name="card_sound">音声</string>
+    <string name="card_output">出力</string>
+    <string name="card_motion">補間</string>
+    <string name="card_render">描画</string>
+    <string name="card_colours">%1$s：色が正しく出ません</string>
+    <string name="card_hardware">ハードウェア</string>
+    <string name="card_software">ソフトウェア</string>
+    <string name="card_mixer">Androidのミキサー</string>
+    <string name="card_bits">%1$dビット</string>
+    <string name="card_mono">モノラル</string>
+    <string name="card_stereo">ステレオ</string>
+    <plurals name="card_channels">
+        <item quantity="other">%1$dチャンネル</item>
+    </plurals>
+    <string name="card_enlarged">%1$s倍の大きさで表示</string>
+    <string name="card_counts">表示%1$d、コマ落ち%2$d</string>
+    <string name="card_core">%1$sコア</string>
+    <string name="card_straight">画面に直接出力</string>
+    <string name="note_softened">横縞を軽減</string>
+    <string name="note_removed">横縞を除去</string>
+    <string name="note_hardware_failed">ハードウェアデコーダーが失敗したため</string>
+    <string name="note_decoder_failed">別のデコーダーが失敗したため</string>
+    <string name="note_television_once">テレビ映像、各フレームを1回ずつ表示</string>
+    <string name="note_film_once">映画、各フレームを1回ずつ表示</string>
+    <string name="note_television">テレビ映像</string>
+    <string name="note_film">映画</string>
+
+    <!-- ==== sound ==== -->
+    <string name="sound_title">音声</string>
+    <string name="sound_track">トラック</string>
+    <string name="track_number">トラック%1$d</string>
+    <string name="sound_none">このファイルに音声はありません</string>
+    <string name="sound_no_decoder">この機種にデコーダーがありません</string>
+    <string name="sound_same_next">このフォルダの次の動画も、同じトラックで始まります</string>
+    <string name="sound_output">出力</string>
+    <string name="sound_by_us">アプリのUSBドライバー：%1$s</string>
+    <string name="sound_by_android">出力先はAndroidが選びます</string>
+    <string name="sound_by_android_alone">出力先はAndroidが選びます。アプリ側は、ここの100%%が最大です。接続先の機器自体の音量は、その機器側で調整します。</string>
+    <string name="sound_driver">アプリ独自のUSBドライバー</string>
+    <string name="sound_driver_why_android">Androidが音声を再生しています：%1$s</string>
+    <string name="sound_driver_off">オンにすると、このアプリが動画の音声を、Androidをいっさい介さずに%1$sへ送ります。その間、ほかのアプリの音はスマートフォンから出ます。</string>
+    <string name="sound_driver_waits">USB DACの接続を待っています</string>
+    <string name="sound_driver_on">使用中は、ほかのアプリの音がスマートフォンから出ます</string>
+    <string name="sound_driver_core">この動画を再生しているAndroid標準のコアでは使えません</string>
+    <string name="sound_driver_soon">動画の再生が始まると切り替わります</string>
+    <string name="sound_driver_told">これからは、このアプリがAndroidを介さず、動画の音声をUSB DACに直接送ります。初めて使うDACは、最大音量より%1$d dB小さい音量で始まります。そのあとは音量ボタンで調整できます。</string>
+    <string name="sound_dac_volume">DAC自体の音量</string>
+    <string name="sound_dac_volume_hint">ここで設定した音量はDACに残り、ほかのアプリでもその音量になります。反応しないDACもあります。</string>
+    <string name="sound_quieter">%1$sを小さく</string>
+    <string name="sound_louder">%1$sを大きく</string>
+    <string name="sound_lower">%1$sを下げる</string>
+    <string name="sound_higher">%1$sを上げる</string>
+    <string name="delay">タイミング</string>
+    <string name="delay_hint_wireless">声と口の動きがずれるときに（このヘッドホン用に記憶）</string>
+    <string name="delay_hint_sound">Bluetoothヘッドホン向け（この出力用に記憶）</string>
+    <string name="delay_sound_earlier">この出力では音声を%1$s早めています</string>
+    <string name="delay_sound_later">この出力では音声を%1$s遅らせています</string>
+    <string name="delay_hint_subs">字幕が早すぎる、または遅すぎるときに（この動画用）</string>
+    <string name="delay_subs_earlier">この動画では字幕を%1$s早めています</string>
+    <string name="delay_subs_later">この動画では字幕を%1$s遅らせています</string>
+    <string name="delay_earlier">%1$sを早める</string>
+    <string name="delay_later">%1$sを遅らせる</string>
+    <string name="delay_value">%1$s：%2$s</string>
+    <string name="delay_value_zero">%1$s：%2$s。0に戻す</string>
+    <string name="choice">%1$s：%2$s</string>
+
+    <!-- ==== subs ==== -->
+    <string name="subs_title">字幕</string>
+    <string name="subs_off">オフ</string>
+    <string name="subs_in_file">ファイル内（%1$s）</string>
+    <string name="subs_in_file_pictures">ファイル内（%1$s）：画像の字幕、mpvコアでのみ表示</string>
+    <string name="subs_from_file">字幕ファイル（%1$s）</string>
+    <string name="subs_add">字幕ファイルを追加…</string>
+    <string name="subs_add_hint">SRT、ASS、WebVTT</string>
+    <string name="subs_size">サイズ</string>
+    <string name="subs_smaller">小</string>
+    <string name="subs_normal">標準</string>
+    <string name="subs_larger">大</string>
+    <string name="subs_largest">特大</string>
+    <string name="subs_style">スタイル</string>
+    <string name="subs_shadow">影</string>
+    <string name="subs_outline">縁取り</string>
+    <string name="subs_box">背景</string>
+
+    <!-- ==== more ==== -->
+    <string name="more_title">その他</string>
+    <string name="more_speed">再生速度</string>
+    <string name="more_picture">映像</string>
+    <string name="more_whole">全体</string>
+    <string name="more_filled">画面いっぱい</string>
+    <string name="more_clarity">Clarity</string>
+    <string name="more_motion">フレーム補間</string>
+    <string name="more_as_filmed">元のまま</string>
+    <string name="more_brightness">明るさ</string>
+    <string name="more_brightness_phone">本体</string>
+    <string name="more_brightness_phone_spoken">スマートフォン本体の明るさに合わせる</string>
+    <string name="more_part">区間リピート</string>
+    <string name="more_part_end">ここを区間の終わりにする</string>
+    <string name="more_part_stop">区間リピートを終了</string>
+    <string name="more_part_hint">始まりでタップし、終わりでもう一度タップ</string>
+    <string name="more_part_begins">%1$sから始まります</string>
+    <string name="more_part_from_to">%1$sから%2$sまで</string>
+    <string name="more_sleep">スリープタイマー</string>
+    <string name="more_sleep_off">オフ</string>
+    <string name="more_sleep_15">15分</string>
+    <string name="more_sleep_30">30分</string>
+    <string name="more_sleep_60">1時間</string>
+    <plurals name="more_sleep_hint">
+        <item quantity="other">%1$d分後に、音がゆっくり消えて一時停止します</item>
+    </plurals>
+    <string name="more_sleep_end">この動画が終わったら停止</string>
+    <string name="more_sleep_end_hint">次の動画は始まりません</string>
+    <string name="more_save">この場面を画像で保存</string>
+    <string name="more_save_hint">動画本来の解像度で、操作ボタンは写りません。%1$sに保存します。</string>
+    <string name="pictures_folder">Pictures/%1$s</string>
+    <string name="more_info">情報</string>
+    <string name="more_info_hint">コーデック、デコーダー、フレーム</string>
+    <string name="more_window">小窓で再生</string>
+    <string name="more_window_hint">ほかのアプリの上に動画を表示</string>
+    <string name="more_lock">操作をロック</string>
+    <string name="more_lock_hint">解除するまで、触れても反応しません</string>
+    <string name="chapters_title">チャプター</string>
+    <string name="chapter_number">チャプター%1$d</string>
+    <string name="playlist_title">プレイリスト</string>
+    <string name="playlist_now">再生中</string>
+
+    <!-- ==== clarity ==== -->
+    <string name="clarity_original">オリジナル</string>
+    <string name="clarity_original_line">ファイルの映像をそのまま表示します。</string>
+    <string name="clarity_clean">クリーン</string>
+    <string name="clarity_clean_line">空や暗い壁に出る階調の段差をなくします。</string>
+    <string name="clarity_detail">ディテール</string>
+    <string name="clarity_detail_line">人や風景を写した実写向け。拡大して表示するときに、細部をよみがえらせます。「クリーン」の効果も含みます。</string>
+    <string name="clarity_drawn">アニメ</string>
+    <string name="clarity_drawn_line">アニメやイラスト向け。線をくっきりさせます。「クリーン」の効果も含みます。</string>
+    <string name="clarity_core">mpvコアでのみ使えます。今はAndroid標準のコアで再生しています。</string>
+    <string name="clarity_late">この動画では、このスマートフォンの処理が追いつかず、「%1$s」で表示しています。「%2$s」をタップすると再試行します。</string>
+    <string name="clarity_warm">本体の温度が上がっているため、次の動画が始まるまで「%1$s」で表示します。「%2$s」をタップすると再試行します。</string>
+    <string name="clarity_saver">バッテリーセーバーがオンの間は休止します。</string>
+    <string name="clarity_cannot">この機種のGPUでは描画できないため、「%1$s」で表示しています。</string>
+    <string name="clarity_small">1.3倍以上に拡大したときに働きます。この動画は今%1$s倍なので、「クリーン」で表示しています。</string>
+    <string name="clarity_cost_others">ほかは処理が重いため、本体が熱を持ちやすく、電池も早く減ります。</string>
+    <string name="clarity_cost">処理が重くなるため、本体が熱を持ちやすく、電池も早く減ります。</string>
+    <string name="clarity_missing_1">「%1$s」は、この機種のGPUでは描画できないため、選択肢にありません。</string>
+    <string name="clarity_missing_2">「%1$s」と「%2$s」は、この機種のGPUでは描画できないため、選択肢にありません。</string>
+    <string name="clarity_missing_3">「%1$s」「%2$s」「%3$s」は、この機種のGPUでは描画できないため、選択肢にありません。</string>
+    <string name="clarity_said_late">この動画では「%1$s」の処理が追いつかず、「%2$s」にしました</string>
+    <string name="clarity_said_beside">フレーム補間と同時では「%1$s」の処理が追いつかず、「%2$s」にしました</string>
+    <string name="clarity_said_warm">本体の温度が上がったため、映像を「%1$s」にしました</string>
+    <string name="clarity_said_saver">バッテリーセーバーがオンの間は、「オリジナル」の映像で表示します</string>
+    <string name="clarity_said_cannot">この機種のGPUでは「%1$s」を描画できないため、「%2$s」にしました</string>
+    <string name="clarity_getting_ready">「%1$s」を準備しています。初回は少し時間がかかります。</string>
+
+    <!-- ==== motion ==== -->
+    <string name="motion_filmed_line">元のフレームだけを、本来のタイミングで表示します。</string>
+    <string name="motion_core">mpvコアでのみ使えます。今はAndroid標準のコアで再生しています。</string>
+    <string name="motion_cannot">この機種のGPUでは使えません：%1$s。</string>
+    <string name="motion_why_es">OpenGL ES 3.1が必要ですが、この機種は%1$sです</string>
+    <string name="motion_why_none_came">間に入るフレームが作られませんでした</string>
+    <string name="motion_why_loses">GPUのドライバーで動きが失われます</string>
+    <string name="motion_why_raw">%1$s</string>
+    <string name="motion_warm">本体の温度が上がったため、冷めるまで%1$sの動きで表示します。</string>
+    <string name="motion_late">元のまま表示しています。この動画ではスマートフォンの処理が追いつきませんでした。「%1$s」をタップすると再試行します。</string>
+    <string name="motion_words">この字幕は映像の中に描き込まれていて、補間すると一緒にゆがむため、休止しています。</string>
+    <string name="motion_enough">この動画はもともと毎秒%1$dフレームあるため、何も加えません。</string>
+    <string name="motion_less">新しいフレームを加え、毎秒%1$dフレームで表示しています。それ以上では処理が追いつきませんでした。「%2$s」をタップすると再試行します。</string>
+    <string name="motion_less_smaller">解像度を下げて新しいフレームを加え、毎秒%1$dフレームで表示しています。それ以上では処理が追いつきませんでした。「%2$s」をタップすると再試行します。</string>
+    <string name="motion_warming">準備中です。初回は数秒かかります。</string>
+    <string name="motion_screen">元のフレームの間に新しいフレームを加え、毎秒%1$dフレームで表示しています。今の画面ではこれが上限です。</string>
+    <string name="motion_runs">元のフレームの間に新しいフレームを加え、毎秒%1$dフレームで表示します。動きがなめらかになります。</string>
+    <string name="motion_runs_smaller">元のフレームの間に、解像度を下げて新しいフレームを加え、毎秒%1$dフレームで表示します。動きがなめらかになります。</string>
+    <string name="motion_now_filmed">元のまま</string>
+    <string name="motion_now_rate">毎秒%1$dフレーム</string>
+    <string name="motion_now_rate_smaller">毎秒%1$dフレーム（解像度は低め）</string>
+    <string name="motion_said_late">この動画ではフレーム補間の処理が追いつかず、%1$sの動きで表示します</string>
+    <string name="motion_said_warm">本体の温度が上がったため、%1$sの動きで表示します</string>
+    <string name="motion_said_saver">バッテリーセーバーがオンの間は、元のままの動きで表示します</string>
+    <string name="motion_said_rests">この動画では以前、処理が追いつかなかったため、フレーム補間は休止中です。「その他」の「フレーム補間」で「%1$s」をタップすると再試行します。</string>
+    <string name="motion_said_ended">フレーム補間の開始中にアプリが終了しました。今はオフになっていて、当分の間、このスマートフォンでは選べません。</string>
+    <string name="motion_card_core">元のまま：Androidコア</string>
+    <string name="motion_card_cannot">元のまま：この機種では不可</string>
+    <string name="motion_card_saver">元のまま：バッテリーセーバー</string>
+    <string name="motion_card_warm">元のまま：本体の温度が上昇</string>
+    <string name="motion_card_late">元のまま：処理が追いつかず</string>
+    <string name="motion_card_words">元のまま：映像に描かれた字幕</string>
+    <string name="motion_card_warming">準備中</string>
+    <string name="motion_card_enough">元のまま：すでに%1$dフレーム</string>
+    <string name="motion_card_begins">開始</string>
+    <string name="motion_card_made">毎秒%1$d/%2$dフレーム</string>
+    <string name="motion_card_smaller">毎秒%1$d/%2$dフレーム、低解像度</string>
+    <string name="motion_card_blended">毎秒%1$d/%2$dフレーム、ブレンド%3$d%%</string>
+
+    <!-- ==== comb ==== -->
+    <string name="comb_title">インターレース解除</string>
+    <string name="comb_automatic">自動</string>
+    <string name="comb_off">オフ</string>
+    <string name="comb_television">テレビ</string>
+    <string name="comb_film">映画</string>
+    <string name="comb_swap">順番を入れ替え</string>
+    <string name="comb_looking">横縞があるか、いくつかのフレームを調べています。</string>
+    <string name="comb_nothing">この動画に横縞はないため、何もしません。</string>
+    <string name="comb_unread">映像を調べられませんでした。ファイルの情報どおりに表示しています。</string>
+    <string name="comb_off_line">オフ：ファイルのまま表示しています。</string>
+    <string name="comb_off_all">「設定」により、すべての動画でオフになっています。ここでの選択は、この動画だけに使われます。</string>
+    <string name="comb_off_lines">オフですが、この動画には横縞があります。「自動」にすると取り除けます。</string>
+    <string name="comb_found">検出：%1$s。</string>
+    <string name="comb_does">%1$s。動きがガタつくときは「順番を入れ替え」を。</string>
+    <string name="comb_does_none">横縞なし</string>
+    <string name="comb_does_television">テレビ映像、毎秒%1$dフレームを%2$dフレームにして表示</string>
+    <string name="comb_does_television_two">テレビ映像、1フレームを2フレームにして表示</string>
+    <string name="comb_does_film">映画、毎秒%1$dフレームを%2$dフレームにして表示</string>
+    <string name="comb_does_film_halves">映画、半分ずつに分かれたフレームを結合</string>
+    <string name="comb_mixed_film">一部が映画です。現在：%1$s。</string>
+    <string name="comb_mixed_television">一部がテレビ映像です。現在：%1$s。</string>
+    <string name="comb_mixed_film_television">一部が映画、一部がテレビ映像です。現在：%1$s。</string>
+    <string name="comb_mixed_television_film">一部がテレビ映像、一部が映画です。現在：%1$s。</string>
+    <string name="comb_light">このスマートフォンでは処理が追いつかず、毎秒%1$dフレームで表示しています。横縞は出ません。「%2$s」をタップすると再試行します。</string>
+    <string name="comb_light_one">このスマートフォンでは処理が追いつかず、各フレームを1回ずつ表示しています。横縞は出ません。「%1$s」をタップすると再試行します。</string>
+    <string name="comb_said">インターレース解除：%1$s</string>
+    <string name="comb_said_off">オフ</string>
+    <string name="comb_said_automatic">自動</string>
+    <string name="comb_said_nothing">自動、ここでは処理不要</string>
+    <string name="comb_said_slow">このスマートフォンでは毎秒%1$dフレームの処理が追いつかず、%2$dフレームにしました</string>
+    <string name="comb_said_slow_film">このスマートフォンでは映画のフレームを結合する処理が追いつかず、軽い方法にしました</string>
+
+    <!-- ==== usb ==== -->
+    <string name="usb_dac">USB DAC</string>
+    <string name="usb_ready">準備完了</string>
+    <string name="usb_form">%1$s、%2$dビット</string>
+    <string name="usb_line">%1$s（%2$s）</string>
+    <string name="usb_untouched">加工なし</string>
+    <string name="usb_speed">再生速度%1$s</string>
+    <string name="usb_folded">%1$dチャンネルを%2$dチャンネルにミックス</string>
+    <string name="usb_resampled">%1$sを%2$sに変換</string>
+    <string name="usb_rounded">%1$dビットに丸め</string>
+    <string name="usb_by_app">アプリが音量を調整</string>
+    <string name="usb_lowered">一時的に音量を低減</string>
+    <string name="usb_decoded">%1$sからデコード</string>
+    <string name="usb_why_refused">DACの使用が許可されていません（ここをオフにしてからオンにすると、許可の確認がもう一度表示されます）</string>
+    <string name="usb_why_not_open">Android側でDACを開けません</string>
+    <string name="usb_why_settings">DACの設定情報を読み取れません</string>
+    <string name="usb_why_silent">DACから機器の情報が得られません</string>
+    <string name="usb_why_nothing">アプリ独自のドライバーで音声を再生できる部分が、DACにありません</string>
+    <string name="usb_why_held">AndroidがDACを使ったままです</string>
+    <string name="usb_why_not_ours">アプリ独自のドライバーでは再生できません</string>
+    <string name="usb_why_raw">%1$s</string>
+    <string name="usb_said_refused">アプリ独自のUSBドライバーでは、%1$sから音を出せません。</string>
+    <string name="usb_said_could_not">アプリ独自のUSBドライバーでは、%1$sを使えませんでした。</string>
+    <string name="usb_said_not_back">Android側では、まだ%1$sを使えるようになっていません。</string>
+    <string name="usb_said_android">今からAndroidが音声を再生します。音量はAndroid側の設定どおりになります。</string>
+    <string name="usb_said_android_paused">今からAndroidが音声を再生します。音量はAndroid側の設定どおりになります。続けるには再生を押してください。</string>
+    <string name="sentences">%1$s%2$s</string>
+    <string name="usb_said_unplugged">%1$sが取り外されました</string>
+
+    <!-- ==== output ==== -->
+    <string name="output_phone">このスマートフォン</string>
+    <string name="output_speaker">本体スピーカー</string>
+    <string name="output_wired">有線ヘッドホン</string>
+    <string name="output_tv">テレビまたはAVアンプ</string>
+    <string name="output_other">その他の出力</string>
+
+    <!-- ==== say ==== -->
+    <string name="say_both">%1$s。%2$s</string>
+    <string name="say_speed">再生速度%1$s</string>
+    <string name="say_sound_sync">音声のタイミングを元に戻しました</string>
+    <string name="say_sound_earlier">音声を%1$s早めました</string>
+    <string name="say_sound_later">音声を%1$s遅らせました</string>
+    <string name="say_subs_earlier">字幕を%1$s早めました</string>
+    <string name="say_subs_later">字幕を%1$s遅らせました</string>
+    <string name="say_subs_sync">字幕のタイミングを元に戻しました</string>
+    <string name="say_subs_added">字幕：%1$s</string>
+    <string name="say_list_one">このリストの動画は1本だけです</string>
+    <string name="say_list_last">リストの最後の動画です</string>
+    <string name="say_list_first">リストの最初の動画です</string>
+    <string name="say_shuffled">シャッフルしました</string>
+    <string name="say_in_order">元の順番に戻しました</string>
+    <string name="say_repeat_on">最後まで再生したら、リストの最初に戻ります</string>
+    <string name="say_repeat_off">最後の動画が終わったら停止します</string>
+    <string name="say_no_seek">この動画は別のアプリから少しずつ届くため、再生位置を変えられません</string>
+    <string name="say_seek_slow">このファイルでは%1$sへの移動に時間がかかりすぎるため、%2$sから再生を続けます</string>
+    <string name="say_seek_failed">このファイルでは%1$sに移動できなかったため、%2$sから再生を続けます</string>
+    <string name="say_seek_start">このファイルでは%1$sへの移動に時間がかかりすぎるため、最初から再生します</string>
+    <string name="say_part_begins">区間の始まり：%1$s</string>
+    <string name="say_part_over">リピートを終了し、再生を続けます</string>
+    <string name="say_part_short">区間は0.5秒以上必要です</string>
+    <string name="say_part_repeats">%1$sから%2$sまでを繰り返します</string>
+    <string name="say_sleep_off">スリープタイマーをオフにしました</string>
+    <string name="say_sleep_paused">スリープタイマーで一時停止しました</string>
+    <string name="say_picture_saved">画像を%1$sに保存しました</string>
+    <string name="say_picture_failed">画像を保存できませんでした</string>
+    <string name="say_picture_none">保存できる映像がありません</string>
+    <string name="say_picture_graphics">この機種のGPUからは画像を取り出せません</string>
+    <string name="say_no_window">今は、Androidがこのアプリの小窓での再生を許可していません</string>
+    <string name="say_no_picker">この端末には、ファイルを選ぶためのアプリがありません</string>
+    <string name="say_no_browser">この端末にはブラウザがありません</string>
+    <string name="say_sound_held">別のアプリが音声を使用しています（通話など）。終わってから、もう一度お試しください。</string>
+    <string name="say_volume_held">今はAndroidが音量を0に固定しています</string>
+    <string name="say_volume_there">%1$s：アプリ側は100%%が最大です。機器自体の音量は、機器側で調整します。</string>
+    <string name="say_places_forgotten">すべての再生位置を消去しました</string>
+    <string name="say_dolby_colours">この動画はDolby Vision専用（プロファイル5）のため、ここでは正しい色で表示できません</string>
+    <string name="say_dolby_core">この動画はDolby Vision専用（プロファイル5）で、Android標準のコアでは色が正しく出ません。設定の「再生コア」で「自動」を選んでください。</string>
+    <string name="say_dolby_heavy">このスマートフォンでは処理が追いつかず、コマ落ちしています。Dolby Vision専用の動画は、本体のチップを使わずにデコードするためです。</string>
+
+    <!-- ==== error ==== -->
+    <string name="error_gone">このファイルはもうないか、アプリに読み取りが許可されていません。</string>
+    <string name="error_right">アプリにこのファイルの読み取りが許可されていません。元のアプリから、もう一度開いてください。</string>
+    <string name="error_nothing_phone">このファイルには、このスマートフォンで読み取れる映像も音声もありません。</string>
+    <string name="error_kind_phone">このスマートフォンでは、この種類のファイルを読み取れません。</string>
+    <string name="error_open">このファイルを開けませんでした。</string>
+    <string name="error_sound_unread">このスマートフォンでは、このファイルの音声を読み取れません。動画は音声なしで再生します。</string>
+    <string name="error_sound_decoder">このスマートフォンには%1$sのデコーダーがありません。動画は音声なしで再生します。</string>
+    <string name="error_picture_unread">このスマートフォンでは、このファイルの映像を読み取れません。</string>
+    <string name="error_picture_decoder">このスマートフォンには、%1$s映像のデコーダーがありません。</string>
+    <string name="error_picture_decoders">このスマートフォンには、%1$s映像を正常に処理できるデコーダーがありません。</string>
+    <string name="error_sound_play">音声を再生できませんでした（%1$s）。</string>
+    <string name="error_no_picture">このファイルに映像はありません。</string>
+    <string name="error_picture_here">この映像は、このアプリではデコードできません。</string>
+    <string name="error_kind">動画ではないか、このプレーヤーが対応していない種類のファイルです。</string>
+    <string name="error_nothing">このファイルには、再生できる映像も音声もありません。</string>
+    <string name="error_sound">このファイルの音声は再生できません。</string>
+
+    <!-- ==== settings ==== -->
+    <string name="set_playing">再生</string>
+    <string name="set_resume">続きから再生</string>
+    <string name="set_resume_hint">長い動画：20分以上。「続きを見る」から開いた動画は、常に続きから再生します。</string>
+    <string name="resume_off">しない</string>
+    <string name="resume_long">長い動画</string>
+    <string name="resume_always">常に</string>
+    <string name="set_double_tap">画面の端をダブルタップ</string>
+    <string name="set_turning">画面の回転</string>
+    <string name="set_turning_hint">動画に合わせる：横長の動画は横向き、縦長の動画は縦向きになります。操作バー右端のボタンで手動でも回転できます。</string>
+    <string name="turning_video">動画に合わせる</string>
+    <string name="turning_phone">本体に合わせる</string>
+    <string name="turning_wide">横向き</string>
+    <string name="set_leaving">アプリを離れるとき</string>
+    <string name="set_leaving_video">動画の再生中</string>
+    <string name="leaving_window">小窓で再生</string>
+    <string name="leaving_sound">音声のみ</string>
+    <string name="leaving_pause">一時停止</string>
+    <string name="set_screen_off">画面オフでも音声を再生</string>
+    <string name="set_screen_off_hint">ロック画面のボタンで操作できます</string>
+    <string name="set_comb_hint">昔のテレビ録画、DVD、ビデオカメラの映像に出る横縞を見つけて取り除きます。ふつうの動画には手を加えません。動画ごとに変えるには、再生中に「その他」を開きます。</string>
+    <string name="set_folders">フォルダ</string>
+    <string name="set_folders_hint">Androidが把握している動画は、自動で一覧に入ります。ここで追加したフォルダも、字幕ファイルごと読み込みます。</string>
+    <string name="set_folder_remove">タップするとライブラリから外れます</string>
+    <string name="set_folder_add_hint">動画のフォルダ、メモリーカード、USBドライブ</string>
+    <string name="set_forget">前回の再生位置を消去</string>
+    <string name="set_forget_hint">すべての動画が対象です</string>
+    <string name="set_what_plays">再生のしくみ</string>
+    <string name="set_safe">新しいDACの安全な音量</string>
+    <string name="set_safe_spoken">安全な音量</string>
+    <string name="set_safe_hint">アプリ独自のUSBドライバー用の設定です。初めて使うDACは、耳とヘッドホンを守るため、最大音量よりこの分だけ小さい音量で始まります。以前にもっと大きな音量で使っていたDACでは、ここから3秒かけてその音量まで上がります。</string>
+    <string name="set_core">再生コア</string>
+    <string name="set_core_hint">mpvは、ほぼすべてのファイル、装飾付きの字幕、HDRに対応しています。「自動」は、このスマートフォンの処理が追いつく限りmpvを使い、追いつかなければAndroid標準に切り替えます。</string>
+    <string name="set_core_mpv">今はmpvを使っています。</string>
+    <string name="set_core_android">今はAndroid標準を使っています。</string>
+    <string name="set_core_only">Android標準のデコーダーを使います。このビルドには、この端末用のmpvコアがありません。</string>
+    <string name="core_automatic">自動</string>
+    <string name="core_android">Android標準</string>
+    <string name="set_decoder">デコーダー</string>
+    <string name="set_decoder_hint">自動：スマートフォンのチップを使い、チップで処理できないときは自動でソフトウェアに切り替えます。</string>
+    <string name="decoder_automatic">自動</string>
+    <string name="decoder_hardware">ハードウェア</string>
+    <string name="decoder_software">ソフトウェア</string>
+    <string name="set_about">アプリについて</string>
+    <string name="set_version">バージョン%1$s。インターネットへのアクセスも、追跡もありません。</string>
+    <string name="set_privacy">プライバシーポリシー</string>
+    <string name="set_privacy_hint">何も収集しません。このスマートフォンに保存される内容と、その消し方</string>
+    <string name="set_licences">ライセンス</string>
+    <string name="set_licences_hint">このアプリとオープンソース部品のライセンス、ソースコード</string>
+    <string name="set_language">言語</string>
+    <string name="set_language_phone">本体に合わせる：%1$s</string>
+
+    <!-- ==== numbers ==== -->
+    <string name="numbers_title">測定値</string>
+    <string name="numbers_copy">すべてコピー</string>
+    <string name="numbers_copy_hint">メッセージ用のテキストとして</string>
+    <string name="numbers_copied">コピーしました</string>
+    <string name="numbers_anew">最初から測り直す</string>
+    <string name="numbers_anew_hint">これまでの測定値を消去します</string>
+
+    <!-- ==== privacy ==== -->
+    <string name="privacy_1">このアプリは何も収集せず、何も共有しません。インターネットへのアクセス権はなく、広告を表示せず、アカウントも必要ありません。</string>
+    <string name="privacy_2">動画の名前や前回の再生位置など、アプリが記憶する情報は、このスマートフォンの中だけに保存されます。「設定」の「前回の再生位置を消去」で、再生位置が削除されます。アプリをアンインストールすると、残りも削除されます。</string>
+    <string name="privacy_3">動画から保存した画像は、自分で削除するまで、このスマートフォンのPicturesフォルダに残ります。</string>
+    <string name="privacy_all">全文をウェブサイトで読む</string>
+    <string name="in_browser">%1$s（ブラウザで開きます）</string>
+
+    <!-- ==== licences ==== -->
+    <string name="lic_app">Audiophile Heaven Video Player（© 2026 Audiophile Heaven）は自由ソフトウェアです。GNU General Public Licenseのバージョン3、またはご希望により、それ以降の任意のバージョンに従って、使用、中身の閲覧、改変、再配布ができます。いかなる保証もありません。Audiophile Heavenの名称、ロゴ、アプリのアイコンは許諾に含まれません。改変版には独自のものが必要です。</string>
+    <string name="lic_lgpl">このアプリは、FFmpeg、mpv、libplacebo、FriBidiを、GNU Lesser General Public Licenseのバージョン2.1以降に基づいて使用しています。ライセンスの本文は下にあります。これらは独立したライブラリファイルに入っています。改変すること、自分でビルドしたものに差し替えること、その改変の不具合を探すためにアプリを解析することができます。</string>
+    <string name="lic_offer">このバージョンを入手してから少なくとも3年間、求めるすべての方に、正確に対応するソースコードを無償でお送りします。対象は、このアプリ自体のソースコード、上記ライブラリの完全なソースコード（当方による変更と、ビルド用スクリプトを含む）、そしてlibass、dav1d、FreeType、HarfBuzz、Fontconfig、libunibreak、libxml2のソースコードです。%1$sに、バージョン%2$sと明記してご連絡ください。</string>
+    <string name="lic_source">アプリ自体のソースコード</string>
+    <string name="lic_dolby">Dolby VisionはDolby Laboratoriesの商標です。同社はこのアプリとは無関係で、このアプリのテストも行っていません。</string>
+    <string name="lic_motion_name">フレーム補間</string>
+    <string name="lic_gpl_row">GNU General Public License 3以降、%1$s</string>
+    <string name="lic_motion">GNU General Public License 3以降。動き検出の部分はFutatabi（© Steinar H. Gunderson）に由来します。</string>
+    <string name="lic_kotlin">Jetpack Compose, AndroidX, Kotlin, kotlinx.coroutines</string>
+    <string name="lic_lgpl_row">GNU Lesser General Public License 2.1以降。独立したライブラリファイルに入っています。ソースコードは、上記のとおり、ご請求に応じてお送りします。</string>
+    <string name="lic_usb_name">USB音声ドライバー</string>
+    <string name="lic_usb">Audiophile Heaven独自、GNU General Public License 3以降。MIT Licenseのオープンソース部品を2つ含みます。</string>
+    <string name="lic_look">%1$s（Clarityの「%2$s」で使用）</string>
+    <string name="lic_look_mit">MIT License、%1$s。スマートフォン向けに変更しています。</string>
+    <string name="lic_style">MIT形式のライセンス</string>
+
+    <!-- ==== notice ==== -->
+    <string name="notice_name">再生中</string>
+    <string name="notice_hint">再生中の動画と、その操作ボタン</string>
+</resources>

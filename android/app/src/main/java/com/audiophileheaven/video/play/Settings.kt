@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.audiophileheaven.video.play
 
+import com.audiophileheaven.video.R
+import com.audiophileheaven.video.core.t
 import android.content.Context
 import android.content.SharedPreferences
 import com.audiophileheaven.video.core.Clarity
@@ -8,13 +10,14 @@ import com.audiophileheaven.video.core.droid.Decoders
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-enum class Resume(val word: String) { OFF("Never"), LONG("Long videos"), ALWAYS("Always") }
-enum class Turning(val word: String) { VIDEO("As the video"), PHONE("As the phone"), WIDE("Sideways") }
-enum class Leaving(val word: String) { WINDOW("Small window"), SOUND("Sound only"), PAUSE("Pause") }
-enum class Order(val word: String) { NAME("Name"), NEWEST("Newest"), OLDEST("Oldest"), LENGTH("Longest"), SIZE("Largest") }
-enum class SubStyle(val word: String) { SHADOW("Shadow"), OUTLINE("Outline"), BOX("Box") }
+// (each with its text; on the disk stands the name of the choice itself)
+enum class Resume(private val w: Int) { OFF(R.string.resume_off), LONG(R.string.resume_long), ALWAYS(R.string.resume_always); val word get() = t(w) }
+enum class Turning(private val w: Int) { VIDEO(R.string.turning_video), PHONE(R.string.turning_phone), WIDE(R.string.turning_wide); val word get() = t(w) }
+enum class Leaving(private val w: Int) { WINDOW(R.string.leaving_window), SOUND(R.string.leaving_sound), PAUSE(R.string.leaving_pause); val word get() = t(w) }
+enum class Order(private val w: Int) { NAME(R.string.order_name), NEWEST(R.string.order_newest), OLDEST(R.string.order_oldest), LENGTH(R.string.order_longest), SIZE(R.string.order_largest); val word get() = t(w) }
+enum class SubStyle(private val w: Int) { SHADOW(R.string.subs_shadow), OUTLINE(R.string.subs_outline), BOX(R.string.subs_box); val word get() = t(w) }
 
-enum class Engine(val word: String) { AUTO("Automatic"), MPV("mpv"), PHONE("Android's own") }
+enum class Engine(private val w: Int) { AUTO(R.string.core_automatic), MPV(0), PHONE(R.string.core_android); val word get() = if (w == 0) "mpv" else t(w) }
 
 /** What the viewer chose. One immutable picture of it all; [Settings.change] writes a new one. */
 data class Chosen(
@@ -65,6 +68,8 @@ data class Chosen(
     val combLines: Boolean = true,
     /** Films whose comb lines were too much work for this phone ([Combs]). */
     val tooWoven: Set<String> = emptySet(),
+    /** The language chosen for the app, "" as the phone; only until Android 12: from 13 on Android keeps it ([com.audiophileheaven.video.lib.Language]). */
+    val language: String = "",
 )
 
 class Settings(context: Context) {
@@ -85,7 +90,7 @@ class Settings(context: Context) {
             putString("decoder", c.decoder.name); putBoolean("card", c.card); putBoolean("remaining", c.remaining)
             putStringSet("trees", c.trees); putBoolean("asked", c.asked); putString("engine", c.engine.name); putBoolean("ownDriver", c.ownDriver)
             putBoolean("ownTold", c.ownTold); putInt("safeDb", c.safeDb); putString("clarity", c.clarity.name); putStringSet("drawnBefore", c.drawnBefore); putStringSet("tooMuch", c.tooMuch)
-            putInt("motion", c.motion); putStringSet("tooSlow", c.tooSlow); remove("tooFast"); putString("motionRan", c.motionRan); putString("motionLooked", c.motionLooked); putString("noMotion", c.noMotion); putStringSet("tooWoven", c.tooWoven); putBoolean("combLines", c.combLines)
+            putInt("motion", c.motion); putStringSet("tooSlow", c.tooSlow); remove("tooFast"); putString("motionRan", c.motionRan); putString("motionLooked", c.motionLooked); putString("noMotion", c.noMotion); putStringSet("tooWoven", c.tooWoven); putBoolean("combLines", c.combLines); putString("language", c.language)
         }.apply()
     }
 
@@ -100,7 +105,7 @@ class Settings(context: Context) {
             p.getStringSet("trees", d.trees)!!.toSet(), p.getBoolean("asked", d.asked), pick("engine", d.engine), p.getBoolean("ownDriver", d.ownDriver),
             p.getBoolean("ownTold", d.ownTold), p.getInt("safeDb", d.safeDb).coerceIn(Loud.SAFE_MIN, Loud.SAFE_MAX), pick("clarity", d.clarity),
             p.getStringSet("drawnBefore", d.drawnBefore)!!.toSet(), p.getStringSet("tooMuch", d.tooMuch)!!.toSet(),
-            p.getInt("motion", d.motion).takeIf { it in Ease.CHOICES } ?: 0, p.getStringSet("tooSlow", d.tooSlow)!!.toSet(), p.getString("motionRan", d.motionRan)!!, p.getString("motionLooked", d.motionLooked)!!, p.getString("noMotion", d.noMotion)!!, p.getBoolean("combLines", d.combLines), p.getStringSet("tooWoven", d.tooWoven)!!.toSet(),
+            p.getInt("motion", d.motion).takeIf { it in Ease.CHOICES } ?: 0, p.getStringSet("tooSlow", d.tooSlow)!!.toSet(), p.getString("motionRan", d.motionRan)!!, p.getString("motionLooked", d.motionLooked)!!, p.getString("noMotion", d.noMotion)!!, p.getBoolean("combLines", d.combLines), p.getStringSet("tooWoven", d.tooWoven)!!.toSet(), p.getString("language", d.language)!!,
         )
     }
 }

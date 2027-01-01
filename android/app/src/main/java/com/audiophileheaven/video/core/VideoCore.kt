@@ -28,6 +28,8 @@ data class Track(
     val forced: Boolean = false,
     /** False when this phone has no decoder for it. */
     val playable: Boolean = true,
+    /** The language as the file writes it ("ger", "de"); [lang] is its English name, by which a choice is remembered. */
+    val code: String = "",
 )
 
 data class Chapter(val startMs: Long, val title: String)
@@ -46,7 +48,7 @@ data class VideoInfo(
     val decoder: String,
     val hardware: Boolean,
     /** Why this decoder, when the first choice failed. */
-    val note: String = "",
+    val note: Said? = null,
     /** Made of fields, and the decoder leaves their comb lines in the picture: whoever draws takes them out. */
     val combed: Boolean = false,
     /** Pictures shown for each frame of the file: two when television's halves are taken apart. */
@@ -82,8 +84,8 @@ data class CoreState(
     val video: VideoInfo? = null,
     val audio: AudioInfo? = null,
     /** Said to the viewer, in plain words. */
-    val error: String = "",
-    val soundNote: String = "",
+    val error: Said? = null,
+    val soundNote: Said? = null,
     val shown: Long = 0,
     val dropped: Long = 0,
 )
